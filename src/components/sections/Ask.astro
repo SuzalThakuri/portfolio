@@ -1,0 +1,137 @@
+---
+import { demo } from '../../lib/content';
+---
+<section id="ask" data-tone="light" data-stage>
+  <div class="pin">
+    <div class="copy">
+      <h2 aria-label={demo.question}>
+        {demo.tokens.map((t, i) => (
+          <span class:list={['token', { joined: i > 0 && !t.startsWith(' ') }]} aria-hidden="true"><span class="plate" /><span class="text">{[...t.trim()].map((c) => <span class="letter">{c}</span>)}</span></span>
+        ))}
+      </h2>
+      <div class="notes">
+        <p>An example question, the kind someone might ask their company’s own assistant.</p>
+        <p>A model reads tokens, not words. Tokens are small pieces of text, each swapped for a number. This question makes {demo.tokens.length}.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .pin { position: relative; height: 100svh; min-height: 34rem; overflow: clip; padding: var(--nav-h) var(--gutter) 0; }
+  /* The room above the server. */
+  .copy { height: calc(58svh - var(--nav-h)); display: flex; flex-direction: column; justify-content: center; gap: clamp(1.25rem, 3.5svh, 2.25rem); }
+  h2 {
+    --fit: 11.2; /* longest line, in ems */
+    position: relative; display: flex; flex-wrap: wrap; gap: 0.09em 0.06em;
+    max-width: calc(var(--fit) * 1em); margin-left: -0.09em;
+    font-size: min((100vw - 2 * var(--gutter)) / var(--fit), 17svh);
+    line-height: 1.14; letter-spacing: -0.035em; white-space: nowrap;
+  }
+  .token { position: relative; padding: 0 0.09em; will-change: transform; }
+  .plate { position: absolute; inset: 0; border-radius: 0.13em; background: var(--amber); transform-origin: left; }
+  .text { position: relative; color: var(--ink); }
+  .letter { position: relative; }
+  .letter:global(.off) { color: transparent; }
+  .letter:global(.caret)::before { content: ''; position: absolute; left: -0.02em; top: 0.12em; bottom: 0.08em; width: 0.055em; background: var(--ink); }
+  .letter:global(.caret:not(.off))::before { left: calc(100% + 0.04em); }
+  .notes { display: grid; gap: 0.5rem; font-size: var(--lead); line-height: 1.35; color: var(--text-soft); }
+  .notes p { max-width: 32em; text-wrap: balance; }
+
+  @media (max-width: 767px) {
+    .copy { height: calc(65svh - var(--nav-h)); }
+    h2 { --fit: 5.95; font-size: min((100vw - 2 * var(--gutter)) / var(--fit), 8svh); }
+  }
+  @media (orientation: landscape) and (max-width: 767px), (orientation: landscape) and (max-height: 500px) {
+    .copy { width: 52vw; height: calc(100svh - var(--nav-h)); }
+    h2 { --fit: 5.95; font-size: min(52vw / var(--fit), 10.5svh); }
+  }
+  /* Both notes show at once here, so the question makes room. */
+  @media (max-width: 767px) and (orientation: portrait) and (prefers-reduced-motion: reduce) {
+    h2 { font-size: 5.5svh; }
+  }
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    #ask { height: 455svh; }
+    .pin { position: sticky; top: 0; min-height: 0; }
+    .notes p { grid-area: 1 / 1; }
+  }
+</style>
+
+<script>
+  import { gsap, motion } from '../../lib/motion';
+  import { drive, LEAN, pose, project, still, sync } from '../../lib/stage-state';
+
+  motion('#ask', ({ root, mobile, reduced }) => {
+    const ask = pose('ask', mobile), own = { ...ask };
+    if (reduced) return still(root, ask);
+
+    const h2 = root.querySelector('h2')!;
+    const tokens = gsap.utils.toArray<HTMLElement>('.token');
+    const letters = gsap.utils.toArray<HTMLElement>('.letter');
+    const at = { typed: 0, landed: 0 };
+
+    // Where the 3D tokens wait in front of the server, on screen. Same first stop as tokens.ts.
+    const slot = (i: number) => {
+      const { x, y, unit } = project(ask, (i - (tokens.length - 1) / 2) * 0.047, 0.04, 0.36, innerWidth, document.querySelector('.stage')?.clientHeight);
+      return { x, y, unit, w: 0.03 * unit, h: 0.0225 * unit };
+    };
+    const sx = (i: number, el: HTMLElement) => Math.max(slot(i).h / el.offsetHeight, slot(i).w / el.offsetWidth);
+    const crop = (i: number, el: HTMLElement) => `inset(0px ${(el.offsetWidth - slot(i).w / sx(i, el)) / 2}px round ${el.offsetHeight * 0.28}px)`;
+
+    // The server leans towards the mouse, so the row that lands on it leans too.
+    const mouse = { x: 0, y: 0 };
+    const lean = () => gsap.set(h2, { x: at.landed * mouse.x * LEAN.ry * 0.36 * slot(0).unit, y: at.landed * mouse.y * LEAN.rx * 0.36 * slot(0).unit });
+    const point = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') gsap.to(mouse, { x: e.clientX / innerWidth - 0.5, y: e.clientY / innerHeight - 0.5, duration: 0.3, overwrite: true, onUpdate: lean });
+    };
+    addEventListener('pointermove', point, { passive: true });
+
+    const type = () => {
+      const n = Math.round(at.typed);
+      letters.forEach((l, i) => {
+        l.classList.toggle('off', i >= n);
+        l.classList.toggle('caret', !at.landed && tl.time() < 1.7 && i === Math.min(n, letters.length - 1));
+      });
+    };
+
+    gsap.set('.plate', { scaleX: 0 });
+    // One unit is one screen of scrolling; the first is the section arriving.
+    const tl = gsap.timeline({
+      defaults: { ease: 'none' },
+      onUpdate: () => { type(); lean(); sync(); },
+      scrollTrigger: { trigger: root, start: 'top bottom', end: 'bottom bottom', scrub: 0.6, invalidateOnRefresh: true },
+    })
+      // The server clears its front before the new question arrives.
+      .fromTo(own, { flow: 0 }, { flow: 0.08, duration: 0.4, immediateRender: false }, 0.1)
+      .to(at, { typed: letters.length, duration: 0.95 }, 0.55)
+      // Hidden until the scene is pinned: on the way in it would cross the server.
+      .fromTo('.notes p:first-child', { opacity: 0 }, { opacity: 1, duration: 0.15 }, 1)
+
+      .to('.plate', { scaleX: 1, duration: 0.22, stagger: 0.05, ease: 'power1.inOut' }, 1.55)
+      .fromTo('.joined', { x: () => -0.24 * parseFloat(getComputedStyle(h2).fontSize) }, { x: 0, duration: 0.3, ease: 'power2.out' }, 1.55)
+      .to('.notes p:first-child', { opacity: 0, duration: 0.12 }, 1.55)
+      .fromTo('.notes p:last-child', { opacity: 0 }, { opacity: 1, duration: 0.15 }, 1.7)
+
+      .to('.notes p:last-child', { opacity: 0, duration: 0.2 }, 2.6)
+      .to(tokens, { x: (i, el) => slot(i).x - h2.offsetLeft - el.offsetLeft - el.offsetWidth / 2, duration: 0.7, stagger: 0.05, ease: 'power2.inOut' }, 2.65)
+      .to(tokens, { y: (i, el) => slot(i).y - h2.offsetTop - el.offsetTop - el.offsetHeight / 2, duration: 0.7, stagger: 0.05, ease: 'power2.in' }, 2.65)
+      .to(tokens, { scaleX: sx, scaleY: (i, el) => slot(i).h / el.offsetHeight, duration: 0.7, stagger: 0.05, ease: 'power2.out' }, 2.65)
+      .fromTo(tokens, { clipPath: (_, el) => `inset(0px 0px round ${el.offsetHeight * 0.114}px)` }, { clipPath: crop, duration: 0.7, stagger: 0.05, ease: 'power1.in', immediateRender: false }, 2.65)
+      .to('.text', { opacity: 0, duration: 0.25, stagger: 0.05 }, 2.95)
+      .to(at, { landed: 1, duration: 0.7 }, 3.05)
+
+      // The 3D tokens slide out underneath, take over, and go in.
+      .to(own, { flow: 0, duration: 0.02 }, 3.77)
+      .to(tokens, { autoAlpha: 0, duration: 0.06 }, 3.87)
+      .to(own, { flow: 0.12, duration: 0.2 }, 3.95)
+      .to(own, { ...pose('insideStart', mobile), duration: 0.4, ease: 'power1.inOut' }, 4.15);
+    type();
+
+    const undrive = drive('ask', tl.scrollTrigger!, own);
+    return () => {
+      undrive();
+      removeEventListener('pointermove', point);
+      letters.forEach((l) => l.classList.remove('off', 'caret'));
+    };
+  });
+</script>

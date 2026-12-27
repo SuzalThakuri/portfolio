@@ -1,0 +1,66 @@
+@import '@fontsource-variable/archivo/wdth.css';
+
+@property --page { syntax: '<color>'; inherits: true; initial-value: #e4e8e4; }
+@property --text { syntax: '<color>'; inherits: true; initial-value: #0c2b24; }
+@property --text-soft { syntax: '<color>'; inherits: true; initial-value: #43564f; }
+
+:root {
+  --fog: #e4e8e4;
+  --cloud: #f8faf7;
+  --ink: #0c2b24;
+  --slate: #43564f;
+  --enamel: #1b5e4b;
+  --amber: #ffb000;
+  --red: #b3261e; /* a stop signal: errors, waste, danger only */
+
+  --page: var(--fog);
+  --text: var(--ink);
+  --text-soft: var(--slate);
+
+  --display: clamp(3rem, 9.5vw, 10rem);
+  --title: clamp(2.25rem, 5.6vw, 5.5rem);
+  --project: clamp(3.25rem, 8vw, 8.5rem);
+  --lead: clamp(1.25rem, 1.7vw, 1.75rem);
+  --body: clamp(1.0625rem, 1.15vw, 1.1875rem);
+  --small: 0.9375rem;
+
+  --gutter: clamp(1.25rem, 5vw, 6rem);
+  --section: clamp(7rem, 18vh, 14rem);
+  --nav-h: 3.5rem;
+  --tone-fade: --page 0.7s ease, --text 0.7s ease, --text-soft 0.7s ease;
+}
+/* The page tone follows the section at the middle of the viewport (see Base.astro). */
+:root[data-tone='dark'] { --page: var(--ink); --text: var(--cloud); --text-soft: #a9c0b7; }
+
+*, *::before, *::after { box-sizing: border-box; }
+* { margin: 0; }
+html { scroll-padding-block: calc(var(--nav-h) + 0.75rem) 0.75rem; -webkit-text-size-adjust: 100%; }
+body {
+  font: 420 var(--body) / 1.5 'Archivo Variable', system-ui, sans-serif;
+  color: var(--text);
+  background: var(--page);
+  transition: background-color 0.7s ease;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+/* Only what shows the page tone fades with it: on body, these would restyle every element each frame. */
+.nav, .progress, [data-stage] { color: var(--text); transition: var(--tone-fade); }
+/* The nav hides on a jump down, so sections land flush instead of below it. */
+:where(#work, #lab, #experience, #contact) { scroll-margin-top: calc(-1 * var(--nav-h) - 0.75rem); }
+h1, h2, h3 { font-stretch: 115%; font-weight: 680; line-height: 1; letter-spacing: -0.03em; text-wrap: balance; }
+h1 { font-size: var(--display); }
+h2 { font-size: var(--title); }
+h3 { font-size: var(--lead); letter-spacing: -0.015em; line-height: 1.15; }
+p { max-width: 38em; text-wrap: pretty; }
+ul, ol { padding: 0; list-style: none; }
+a { color: inherit; text-underline-offset: 0.2em; }
+button { font: inherit; color: inherit; }
+img, svg, canvas { display: block; max-width: 100%; }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; box-shadow: 0 0 0 3px var(--ink); }
+::selection { background: var(--amber); color: var(--ink); }
+
+main { position: relative; z-index: 1; }
+.skip { position: fixed; z-index: 100; top: 0.5rem; left: 0.5rem; padding: 0.75rem 1rem; background: var(--amber); color: var(--ink); translate: 0 -200%; }
+.skip:focus { translate: 0; }
+
+@media (prefers-reduced-motion: reduce) { body, .nav, .progress, [data-stage] { transition: none; } }

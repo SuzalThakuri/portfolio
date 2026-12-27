@@ -1,0 +1,260 @@
+---
+import Tag from '../Tag.astro';
+import { projects, type Point } from '../../lib/content';
+const { name, summary, points, example }: { name: string; summary: string; points: Point[]; example?: boolean } = projects.agent;
+
+// Time runs in phases, 0 to 8. A lamp is lit from `on` until `off`, and for good from `again`.
+type Pt = [number, number];
+interface Lamp { p: Pt; angle: number; on: number; off: number; again: number; kind: string }
+
+// `a` runs along the main line. `pt` turns it, and the distance `b` off the line, into x and y.
+const boards = [
+  {
+    kind: 'wide', w: 1440, h: 900, tile: 48, top: 336, pitch: 24, size: 26,
+    lead: -960, start: 0, stops: [168, 408, 648, 888], join: 528, check: 1032, signal: 1224, end: 2400, loop: 144,
+    pt: (a: number, b = 0): Pt => [a, 552 + b], label: [0, -48], mast: { x: 1224, foot: 537, y: 132, arm: 184 },
+  },
+  {
+    kind: 'tall', w: 390, h: 800, tile: 30, top: 210, pitch: 20, size: 21,
+    lead: 210, start: 210, stops: [255, 345, 435, 525], join: 390, check: 585, signal: 675, end: 1500, loop: 60,
+    pt: (a: number, b = 0): Pt => [105 - b, a], label: [36, 7], mast: { x: 330, foot: 675, y: 591, arm: 104 },
+  },
+].map((b) => {
+  const lamps: Lamp[] = [];
+  const add = (p: Pt, q: Pt, on: number, onEnd: number, again = 99, againEnd = 99, kind = '') => {
+    const dx = q[0] - p[0], dy = q[1] - p[1];
+    const n = Math.round(Math.hypot(dx, dy) / b.pitch);
+    const keep = [...b.stops, b.check].map((a) => b.pt(a));
+    for (let i = 0; i < n; i++) {
+      const f = (i + 0.5) / n;
+      const at: Pt = [p[0] + dx * f, p[1] + dy * f];
+      if (keep.some((k) => Math.hypot(k[0] - at[0], k[1] - at[1]) < b.pitch)) continue;
+      lamps.push({ p: at, angle: (Math.atan2(dy, dx) * 180) / Math.PI, on: on + (onEnd - on) * f, off: again < 99 ? 4 : 99, again: again + (againEnd - again) * f, kind });
+    }
+  };
+  const [s0, s1, s2] = b.stops, at = b.pt;
+  add(at(b.lead), at(b.start), -1, -1);
+  add(at(b.start), at(s0), 0, 1);
+  add(at(s0), at(s1), 1, 2);
+  add(at(s1), at(b.join), 2, 2.5);
+  add(at(b.join), at(s2), 2.5, 3, 5, 6);
+  add(at(s2), at(b.check), 3, 4, 6, 7);
+  const bend = [at(b.check), at(b.check - b.loop, b.loop), at(b.join + b.loop, b.loop), at(b.join)];
+  [0, 1, 2].forEach((i) => add(bend[i], bend[i + 1], 4 + i / 3, 4 + (i + 1) / 3, 99, 99, 'loop'));
+  add(at(b.check), at(b.signal), 7, 8);
+  add(at(b.signal), at(b.end), 99, 99, 99, 99, 'last');
+  return { ...b, lamps, bend };
+});
+const steps = [
+  { label: 'Read ticket', at: '1,99,99' }, { label: 'Check logs', at: '2,99,99' },
+  { label: 'Read runbook', at: '3,4,6' }, { label: 'Draft fix', at: '3.6,4,6.6' },
+];
+const line = (ps: Pt[]) => 'M' + ps.map((p) => p.join(' ')).join('L');
+---
+<section id="agent" class="past ready" data-tone="light">
+  <header>
+    <h2>{name}{example && <> <span class="tag"><Tag /></span></>}</h2>
+    <p class="summary">{summary}</p>
+    <ul>{points.map((p) => <li>{p.text}</li>)}</ul>
+  </header>
+  <div class="run">
+    <div class="scene">
+      <div class="board">
+        {boards.map((b) => (
+          <svg class={b.kind} viewBox={`0 0 ${b.w} ${b.h}`} role="img" aria-label="Track diagram of the agent’s route: read ticket, check logs, read runbook, draft fix, then a check. A failed check loops back to the runbook. A stop signal guards the last section, run fix.">
+            <defs>
+              <pattern id={`tiles-${b.kind}`} y={b.top} width={b.tile} height={b.tile} patternUnits="userSpaceOnUse">
+                <path class="seam" d={`M0 0H${b.tile}M0 0V${b.tile}`} />
+              </pattern>
+            </defs>
+            <rect class="plate" x="-2400" y={b.top} width="6240" height="3000" />
+            <rect x="-2400" y={b.top} width="6240" height="3000" fill={`url(#tiles-${b.kind})`} />
+            <g class="track" stroke-width={b.pitch}>
+              <path d={line(b.bend)} />
+              <path d={line([b.pt(b.lead), b.pt(b.end)])} />
+            </g>
+            {b.lamps.map((l, i) => (
+              <rect class:list={['lamp', l.kind, { on: l.kind !== 'last' }]} data-at={`${l.on.toFixed(3)},${l.off},${l.again.toFixed(3)}`}
+                x={-b.pitch * 0.3} y={-b.pitch * 0.17} width={b.pitch * 0.6} height={b.pitch * 0.34} rx={b.pitch * 0.08}
+                transform={`translate(${l.p.map((n) => n.toFixed(1)).join(' ')}) rotate(${l.angle.toFixed(0)})`}
+                style={l.kind === 'last' ? `--i:${i - b.lamps.findIndex((m) => m.kind === 'last')}` : undefined} />
+            ))}
+            {steps.map((s, i) => {
+              const [x, y] = b.pt(b.stops[i]);
+              return <><circle class="step on" data-at={s.at} cx={x} cy={y} r={b.pitch * 0.8} /><text x={x + b.label[0]} y={y + b.label[1]} font-size={b.size}>{s.label}</text></>;
+            })}
+            <circle class="step check on" data-at="7,99,99" cx={b.pt(b.check)[0]} cy={b.pt(b.check)[1]} r={b.pitch * 0.55} />
+            <text x={b.pt(b.check)[0] + b.label[0]} y={b.pt(b.check)[1] + b.label[1]} font-size={b.size}>Check</text>
+            {b.kind === 'wide' && <><text x="780" y="744" font-size={b.size}>Failed check, go back</text><text x="1344" y="504" font-size={b.size}>Run fix</text></>}
+            <g class="mast">
+              <path class="low" d={`M${b.mast.x} ${b.mast.foot}V${Math.max(b.top, b.mast.y)}`} />
+              {b.mast.y < b.top && <path class="high" d={`M${b.mast.x} ${b.top}V${b.mast.y - 44}`} />}
+              <path class="low" d={b.kind === 'wide' ? `M${b.mast.x - 24} ${b.mast.foot}h48` : `M${b.pt(0)[0] + 18} ${b.signal}H${b.mast.x}`} />
+              <g transform={`translate(${b.mast.x} ${b.mast.y}) scale(${b.mast.arm / 184})`}>
+                <g class="arm">
+                  <path class="blade" d="M-184 -21H18V21H-184Z" />
+                  <path class="stripe" d="M-150 -21h22v42h-22Z" />
+                  <circle class="glass" cx="44" r="23" />
+                  <circle class="pivot" r="7" />
+                </g>
+              </g>
+            </g>
+          </svg>
+        ))}
+        <div class="status">
+          <p class="now" id="agent-now">Stopped for a person</p>
+          <p class="note" id="agent-note">The agent can’t run its own fix. Someone has to approve it.</p>
+        </div>
+        <button type="button" aria-describedby="agent-now agent-note">Approve</button>
+        <p class="said" aria-live="polite"></p>
+        <p class="plain">This is an illustration. No real ticket is being handled.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  #agent { position: relative; background: var(--fog); color: var(--ink); }
+  header {
+    display: grid; grid-template-columns: 7fr 5fr; gap: clamp(2rem, 5vh, 3.5rem) 8vw; align-items: start;
+    padding: var(--section) var(--gutter) clamp(3rem, 8vh, 6rem);
+  }
+  h2 { grid-column: 1 / -1; font-size: var(--project); }
+  .tag { display: inline-block; vertical-align: middle; font-size: var(--body); letter-spacing: 0; line-height: 1.5; }
+  .summary { font-size: var(--lead); line-height: 1.35; max-width: 30em; }
+  li { padding: 0.8rem 0; border-top: 1px solid var(--ink); }
+  li:last-child { border-bottom: 1px solid var(--ink); }
+
+  /* --u is one unit of the drawing, so the text and the button sit on it at any size. */
+  .run { --w: 1440; --h: 900; --u: min(100vw / var(--w), 100svh / var(--h)); }
+  .scene { height: 100svh; overflow: clip; display: grid; place-items: center; }
+  .board { position: relative; width: calc(var(--w) * var(--u)); height: calc(var(--h) * var(--u)); }
+  svg { width: 100%; height: 100%; max-width: none; overflow: visible; }
+  .tall { display: none; }
+
+  .plate { fill: var(--enamel); }
+  .seam { stroke: var(--ink); stroke-opacity: 0.45; stroke-width: 1.5; fill: none; }
+  .track { fill: none; stroke: var(--ink); stroke-linejoin: round; }
+  .lamp { fill: var(--enamel); transition: fill 0.25s; }
+  .lamp.on { fill: var(--amber); }
+  .past .loop.on { fill: color-mix(in srgb, var(--amber) 45%, var(--ink)); }
+  .step { fill: var(--ink); stroke: var(--cloud); stroke-width: 3; transition: fill 0.25s; }
+  .step.on { fill: var(--amber); }
+  .failed .check { fill: var(--red); }
+  text { fill: var(--cloud); font-stretch: 108%; font-weight: 600; text-anchor: middle; }
+
+  .mast path { stroke-width: 9; fill: none; }
+  .mast .low { stroke: var(--cloud); }
+  .mast .high { stroke: var(--ink); }
+  .arm { transition: rotate 0.7s cubic-bezier(0.3, 1.7, 0.5, 1); }
+  .mast .blade { fill: var(--red); stroke: var(--cloud); stroke-width: 4; }
+  .mast .stripe { fill: var(--cloud); }
+  .glass { fill: var(--red); stroke: var(--ink); stroke-width: 8; transition: fill 0.2s 0.25s; }
+  .pivot { fill: var(--cloud); }
+  .clear .arm { rotate: -48deg; }
+  .clear .glass { fill: var(--amber); }
+  .clear .last { fill: var(--amber); transition-delay: calc(0.6s + var(--i) * 70ms); }
+
+  .status, .plain { left: calc(var(--gutter) - (100vw - var(--w) * var(--u)) / 2); } /* the page's margin, not the drawing's */
+  .status { position: absolute; top: calc(96 * var(--u)); width: calc(900 * var(--u)); }
+  .now { font-size: calc(76 * var(--u)); font-stretch: 112%; font-weight: 680; letter-spacing: -0.03em; line-height: 1; max-width: none; text-wrap: balance; }
+  .note { margin-top: 0.7em; font-size: max(1rem, 24 * var(--u)); color: var(--slate); }
+  button {
+    position: absolute; left: calc(1224 * var(--u)); top: calc(612 * var(--u)); translate: -50% 0;
+    min-width: max(8.5rem, 216 * var(--u)); min-height: max(44px, 72 * var(--u)); padding: 0 1.25rem;
+    border: 2px solid var(--cloud); border-radius: 0.8rem; background: var(--ink); color: var(--cloud);
+    font-size: max(1.0625rem, 25 * var(--u)); font-weight: 650; cursor: pointer; touch-action: manipulation;
+    transition: background-color 0.3s, color 0.3s, border-color 0.3s, scale 0.2s;
+  }
+  .ready button { background: var(--amber); color: var(--ink); border-color: var(--ink); }
+  .clear button { background: var(--cloud); }
+  button:hover { scale: 1.04; }
+  button:active { scale: 0.96; }
+  .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .plain { position: absolute; bottom: calc(40 * var(--u)); font-size: var(--small); color: var(--cloud); }
+
+  @media (max-width: 767px), (orientation: portrait) { header { grid-template-columns: 1fr; } }
+  @media (orientation: landscape) and (max-height: 560px) {
+    .status { top: 1.25rem; }
+    .now { font-size: calc(58 * var(--u)); }
+    .note { margin-top: 0.4em; line-height: 1.35; }
+    .wide text { font-size: 30px; }
+  }
+  @media (orientation: portrait) {
+    .run { --w: 390; --h: 800; }
+    .wide { display: none; }
+    .tall { display: block; }
+    .tall text { text-anchor: start; }
+    .mast path { stroke-width: 6; }
+    .status { top: calc(64 * var(--u)); width: calc(350 * var(--u)); }
+    .now { font-size: calc(33 * var(--u)); }
+    .note { font-size: max(1rem, 17 * var(--u)); line-height: 1.35; }
+    button { left: calc(258 * var(--u)); top: calc(685 * var(--u)); min-width: calc(210 * var(--u)); min-height: max(44px, 52 * var(--u)); font-size: max(1.0625rem, 18 * var(--u)); }
+    .plain { left: calc(130 * var(--u)); right: calc(16 * var(--u)); bottom: calc(6 * var(--u)); font-size: min(0.8125rem, 3.6vw); line-height: 1.25; }
+  }
+  @media (scripting: none) { button { display: none; } }
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    .run { height: 440svh; }
+    .scene { position: sticky; top: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { #agent * { transition: none; } }
+</style>
+
+<script>
+  import { gsap, motion } from '../../lib/motion';
+
+  const phases = [
+    ['Reading the ticket', 'What went wrong, and for whom?'],
+    ['Checking the logs', 'What did the system record at the time?'],
+    ['Reading the runbook', 'The team’s own written steps for known faults.'],
+    ['Drafting a fix', 'A proposal only. Nothing has run.'],
+    ['Check failed, going back', 'The draft doesn’t fit what the logs say.'],
+    ['Reading the runbook again', 'Looking for a step that does fit.'],
+    ['Drafting it again', 'Still a proposal. Nothing has run.'],
+    ['Check passed', 'Next, the signal.'],
+    ['Stopped for a person', 'The agent can’t run its own fix. Someone has to approve it.'],
+    ['Approved', 'The signal is clear, so the fix can run.'],
+  ];
+
+  motion('#agent', ({ root, reduced }) => {
+    const now = root.querySelector('.now')!, note = root.querySelector('.note')!, button = root.querySelector('button')!;
+    const lamps = [...root.querySelectorAll<SVGElement>('[data-at]')].map((el) => ({ el, at: el.dataset.at!.split(',').map(Number) }));
+    const route = { t: reduced ? 8 : 0 };
+    let shown = -1;
+
+    const draw = () => {
+      const { t } = route;
+      const flag = (name: string, on: boolean) => root.classList.toggle(name, on);
+      if (t < 8) flag('clear', false); // scrolling back takes the approval back
+      flag('ready', t >= 8);
+      flag('past', t >= 5);
+      flag('failed', t >= 4 && t < 5);
+      for (const { el, at: [on, off, again] } of lamps) el.classList.toggle('on', (t >= on && t < off) || t >= again);
+      const clear = root.classList.contains('clear');
+      const phase = clear ? 9 : Math.floor(t);
+      if (phase === shown) return;
+      shown = phase;
+      [now.textContent, note.textContent] = phases[phase];
+      button.textContent = clear ? 'Reset' : 'Approve';
+    };
+
+    const scroll = reduced ? undefined : gsap.timeline({
+      scrollTrigger: { trigger: '.run', start: 'top top', end: 'bottom bottom', scrub: 0.6 },
+      onUpdate: draw,
+    }).fromTo(route, { t: 0 }, { t: 8, duration: 0.85, ease: 'none' }).to({}, { duration: 0.15 }).scrollTrigger;
+    draw();
+
+    const toSignal = () => scroll && scrollTo({ top: scroll.start + (scroll.end - scroll.start) * 0.93, behavior: 'smooth' });
+    const press = () => {
+      if (route.t < 8) return toSignal();
+      root.classList.toggle('clear');
+      draw();
+      root.querySelector('.said')!.textContent = phases[shown].join('. '); // only a press is announced, not the scrolling
+    };
+    // Tabbing here lands at the start of the scene, so bring the route up to its signal.
+    const focus = () => { if (route.t < 8 && button.matches(':focus-visible')) toSignal(); };
+    button.addEventListener('click', press);
+    button.addEventListener('focus', focus);
+    return () => { button.removeEventListener('click', press); button.removeEventListener('focus', focus); };
+  });
+</script>

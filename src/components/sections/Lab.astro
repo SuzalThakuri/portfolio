@@ -1,0 +1,421 @@
+---
+import { ANSWER_TOKENS, GPU_BUDGET, GPU_GB, LARGE, MAX_USERS, QUANTISED_SIZE, SHARED_TOKENS, SMALL, UNIQUE_TOKENS } from '../../lib/sim';
+const n = (v: number) => v.toLocaleString('en');
+const switches = [
+  { id: 'batching', name: 'Continuous batching', hint: 'Answer many questions side by side', on: true },
+  { id: 'prefixCache', name: 'Prefix cache', hint: 'Read the shared instructions only once' },
+  { id: 'quantised', name: 'Quantised weights', hint: 'Store the model in fewer bits' },
+];
+const outputs = [
+  ['firstToken', 'until the first word'],
+  ['words', 'words a second, everyone together'],
+  ['memory', 'of the main GPU’s usable memory in use'],
+  ['tokens', 'tokens of main-model work for each question'],
+];
+---
+<section id="lab" data-tone="light">
+  <header>
+    <h2>Run the server</h2>
+    <p>Each line is one person asking questions. Amber is being answered, red is waiting. This is a simplified simulation, not a measurement of a real server.</p>
+  </header>
+
+  <noscript><p class="off">The playground needs JavaScript to run.</p></noscript>
+
+  <form class="desk" autocomplete="off">
+    <div class="board"><canvas aria-hidden="true"></canvas></div>
+    <p class="why" aria-live="polite" aria-atomic="true"></p>
+    <dl class="outputs">
+      {outputs.map(([id, label]) => <div><dt>{label}</dt><dd data-out={id}></dd></div>)}
+    </dl>
+    <div class="console">
+      <label class="dial">
+        <span class="name"><span id="users-name">People asking</span> <span data-show="users"></span></span>
+        <input type="range" name="users" min="1" max={MAX_USERS} value="32" aria-labelledby="users-name" aria-describedby="users-hint" />
+        <span class="hint" id="users-hint">All at the same time</span>
+      </label>
+      <div class="switches">
+        {switches.map((s) => (
+          <label class="switch">
+            <input type="checkbox" role="switch" name={s.id} checked={s.on} aria-describedby={`${s.id}-hint`} aria-labelledby={`${s.id}-name`} />
+            <span class="name" id={`${s.id}-name`}>{s.name}</span>
+            <span class="hint" id={`${s.id}-hint`}>{s.hint}</span>
+          </label>
+        ))}
+      </div>
+      <label class="dial">
+        <span class="name"><span id="share-name">Sent to a small model</span> <span data-show="share"></span></span>
+        <input type="range" name="share" min="0" max="100" step="5" value="0" aria-labelledby="share-name" aria-describedby="share-hint" />
+        <span class="hint" id="share-hint">Simple questions don’t need the big one</span>
+      </label>
+    </div>
+  </form>
+
+  <details>
+    <summary>What this simulation assumes</summary>
+    <ul>
+      <li>The numbers are round ones, chosen to show how the parts affect each other. They are not benchmarks.</li>
+      <li>Everyone always has one question open, and asks another as soon as the last is answered.</li>
+      <li>The main model has {LARGE.params} billion parameters and runs on one {GPU_GB} GB GPU, with {GPU_BUDGET * 100}% of its memory usable. The small one has {SMALL.params} billion and its own GPU.</li>
+      <li>Each question is {n(SHARED_TOKENS)} tokens of shared instructions and {n(UNIQUE_TOKENS)} of its own. An answer averages {ANSWER_TOKENS}. A token counts as three quarters of a word.</li>
+      <li>With the prefix cache on, the shared instructions are already in memory and cost nothing. Paid services usually only discount them.</li>
+      <li>Quantised weights are 4-bit and take {QUANTISED_SIZE * 100}% of the space.</li>
+      <li>A token in the small model counts as an eighth of one in the main model.</li>
+      <li>Quality is not modelled. In practice, quantised weights and small models can give worse answers, so both need testing.</li>
+    </ul>
+  </details>
+</section>
+
+<style>
+  #lab { position: relative; background: var(--fog); color: var(--ink); padding-block: var(--section) clamp(3rem, 8vh, 6rem); }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 1.25rem 3rem; margin: 0 var(--gutter) clamp(2rem, 6vh, 4rem); }
+  header p { max-width: 31em; color: var(--slate); }
+  .off { margin-inline: var(--gutter); }
+
+  .desk { display: grid; grid-template-columns: 1fr clamp(14rem, 21vw, 20rem); background: var(--ink); color: var(--cloud); }
+  .board { height: clamp(17rem, 100svh - 24.5rem, 38rem); overflow: hidden; }
+  canvas { width: 100%; height: 100%; }
+  .why { grid-area: 2 / 1; max-width: 46em; min-height: 6.4em; padding: 1.25rem 2rem 1.5rem var(--gutter); font-size: clamp(1.0625rem, 1.3vw, 1.25rem); line-height: 1.42; }
+
+  .outputs { grid-area: 1 / 2 / 3; display: flex; flex-direction: column; justify-content: space-evenly; padding: 1rem var(--gutter) 1rem 1.5rem; }
+  .outputs div { display: flex; flex-direction: column-reverse; }
+  dd { margin: 0; font-size: clamp(2rem, 3.3vw, 3.5rem); font-stretch: 112%; font-weight: 640; line-height: 1.05; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  dt { font-size: var(--small); line-height: 1.3; color: #a9c0b7; }
+
+  .console { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; gap: clamp(2rem, 4vw, 4.5rem); padding: 1.6rem var(--gutter) 1.75rem; background: var(--enamel); }
+  .switches { display: flex; gap: clamp(1.25rem, 2.4vw, 2.75rem); }
+  label { display: grid; align-content: start; cursor: pointer; }
+  .name { font-weight: 640; line-height: 1.3; }
+  .hint { font-size: var(--small); line-height: 1.3; color: color-mix(in srgb, var(--cloud) 82%, var(--enamel)); }
+  .hint, dt { text-wrap: balance; }
+  .dial .name { display: flex; justify-content: space-between; }
+  [data-show] { font-variant-numeric: tabular-nums; }
+  .switch { width: 11rem; }
+
+  input { appearance: none; margin: 0; cursor: pointer; background: none; }
+  input:focus-visible { outline: 2px solid var(--cloud); outline-offset: -2px; box-shadow: none; border-radius: 4px; }
+  /* A two-position lever in a slot. */
+  [type='checkbox'] { position: relative; width: 4.5rem; height: 2.75rem; }
+  [type='checkbox']::before { content: ''; position: absolute; inset: 0.65rem 0; border-radius: 4px; background: var(--ink); transition: background-color 0.2s; }
+  [type='checkbox']::after { content: ''; position: absolute; inset: 0.25rem auto 0.25rem 0; width: 1.75rem; border-radius: 4px; background: color-mix(in srgb, var(--cloud) 55%, var(--enamel)); transition: translate 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.2s; }
+  [type='checkbox']:checked::before { background: color-mix(in srgb, var(--cloud) 45%, var(--enamel)); }
+  [type='checkbox']:checked::after { translate: 2.75rem 0; background: var(--cloud); }
+
+  [type='range'] { --thumb: 1.75rem; width: 100%; height: 2.75rem; touch-action: pan-y; }
+  [type='range']::-webkit-slider-runnable-track { height: 0.5rem; border-radius: 4px; background: linear-gradient(var(--cloud), var(--cloud)) 0 / calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--at, 0)) 100% no-repeat var(--ink); }
+  [type='range']::-moz-range-track { height: 0.5rem; border-radius: 4px; background: var(--ink); }
+  [type='range']::-moz-range-progress { height: 0.5rem; border-radius: 4px; background: var(--cloud); }
+  [type='range']::-webkit-slider-thumb { appearance: none; width: var(--thumb); height: 2.25rem; margin-top: -0.875rem; border: 5px solid var(--enamel); border-radius: 8px; background: var(--cloud); }
+  [type='range']::-moz-range-thumb { box-sizing: border-box; width: var(--thumb); height: 2.25rem; border: 5px solid var(--enamel); border-radius: 8px; background: var(--cloud); }
+
+  details { margin: 2rem var(--gutter) 0; }
+  summary { width: fit-content; padding-block: 0.7rem; font-weight: 600; cursor: pointer; }
+  details ul { columns: 2 24rem; column-gap: 4rem; padding-top: 0.75rem; color: var(--slate); }
+  details li { max-width: 38em; padding-bottom: 0.75rem; break-inside: avoid; }
+
+  @media (max-width: 1199px) {
+    .console { grid-template-columns: 1fr 1fr; }
+    .switches { grid-area: 2 / 1 / 3 / 3; justify-content: space-between; }
+  }
+  @media (max-width: 767px) {
+    .desk { display: flex; flex-direction: column; }
+    .console { order: 1; }
+    .why { order: 2; }
+    .outputs { order: 3; }
+    .board { flex: none; height: 17.5rem; background: var(--ink); }
+    .outputs { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem 1.25rem; padding: 0 var(--gutter) 2rem; }
+    .outputs div { justify-content: flex-end; }
+    .why { min-height: 11.5em; padding-right: var(--gutter); }
+    .console { display: block; padding-block: 1.5rem; }
+    .switches { flex-direction: column; gap: 0.75rem; margin-block: 1.5rem; }
+    .switch { width: auto; grid-template-columns: 4.5rem 1fr; column-gap: 1.1rem; }
+    .switch input { grid-row: 1 / 3; align-self: center; }
+  }
+  /* The line stays in view while the controls below it are being moved. */
+  @media (max-width: 767px) and (min-height: 620px) { .board { position: sticky; z-index: 1; top: 0; } }
+  @media (scripting: none) { .desk { display: none; } }
+  @media (prefers-reduced-motion: reduce) { [type='checkbox']::before, [type='checkbox']::after { transition: none; } }
+</style>
+
+<script>
+  import { gsap, motion } from '../../lib/motion';
+  import { ANSWER_TOKENS, GPU_BUDGET, GPU_GB, LARGE, MAX_USERS, QUANTISED_SIZE, SHARED_TOKENS, SMALL, UNIQUE_TOKENS, simulate, type SimInput, type SimResult } from '../../lib/sim';
+
+  interface Row { small: boolean; active: boolean; y: number; slot: number; alpha: number; state: 'wait' | 'go' | 'write'; since: number; arrive: number; travel: number; written: number; next: number; length: number; out: number[] }
+  interface Scenario { input: SimInput; all: SimResult; toSmall: number }
+
+  const BUDGET = GPU_GB * GPU_BUDGET;
+  const DOT = 5; // answer tokens per dot
+  const PACE = 2; // simulated seconds per second
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+
+  const time = (s: number) => (s < 1 ? `${Math.max(0.1, s).toFixed(1)}` : s < 10 ? s.toFixed(1) : `${Math.round(s)}`);
+  const spoken = (s: number) => (s < 90 ? `${time(s)} seconds` : `${(s / 60).toFixed(1)} minutes`);
+  const people = (n: number) => (n === 1 ? '1 person' : `${n} people`);
+  const count = (v: number, unit = 1) => (Math.round(v / unit) * unit).toLocaleString('en');
+
+  /** One or two plain sentences: what changed, and why. */
+  function explain(b: Scenario, a?: Scenario) {
+    const { input: i, all: r } = b;
+    const running = i.users - r.waiting;
+    const wait = r.waiting === 1 ? '1 waits' : `${r.waiting} wait`;
+    const state = i.users === 1 ? 'There is no queue.'
+      : !r.waiting ? 'Everyone is answered at once.'
+      : i.batching ? `The main GPU has memory for ${running - b.toSmall}, so ${wait}.`
+      : `${b.toSmall ? 'Each model' : 'The model'} answers one question at a time, so ${wait}.`;
+    if (!a) return `${people(i.users)} asking. ${state}`;
+
+    const was = a.input, before = a.input.users - a.all.waiting;
+    const fits = running > before ? ` ${running} questions now fit at once instead of ${before}.` : running < before ? ` Only ${running} questions fit at once now, down from ${before}.` : '';
+    let text = '';
+    if (i.users !== was.users) text = `${people(i.users)} asking now. ${state}`;
+    else if (i.batching !== was.batching) {
+      text = running === before ? 'No difference here, because nobody has to share.'
+        : i.batching ? `Questions now share the GPU, so ${running} are answered side by side instead of ${before}. In return, each answer is written more slowly.`
+        : `Back to one question at a time. The GPU has room to spare, but ${people(r.waiting)} must wait.`;
+    } else if (i.prefixCache !== was.prefixCache) {
+      text = (i.prefixCache ? 'The shared instructions are kept in memory once, so nobody pays to read them again.' : 'Every question carries its own copy of the instructions again.') + fits;
+    } else if (i.quantised !== was.quantised) {
+      text = (i.quantised ? 'The model takes less room, which leaves more for questions.' : 'The full-size model takes most of the memory again.')
+        + (fits || (i.batching ? '' : ' With batching off that room goes unused, but smaller weights are quicker to read.'))
+        + (i.quantised ? ' Real answers can lose some quality, which isn’t modelled here.' : '');
+    } else {
+      text = b.toSmall ? `The small model takes ${b.toSmall} of ${i.users} questions on its own GPU, for far less work each.${r.waiting ? '' : ' Nobody waits.'} It may answer less well, which isn’t modelled here.` : 'Every question goes to the main model again.';
+    }
+    const [from, to] = [spoken(a.all.firstToken), spoken(r.firstToken)];
+    return from === to ? text : `${text} The first word takes ${to} instead of ${from}.`;
+  }
+
+  motion('#lab', ({ root, mobile, reduced }) => {
+    const form = root.querySelector('form')!, canvas = root.querySelector('canvas')!, why = root.querySelector('.why')!;
+    const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+    const ctx = canvas.getContext('2d')!;
+    const css = getComputedStyle(document.documentElement);
+    const [cloud, ink, enamel, amber, red] = ['cloud', 'ink', 'enamel', 'amber', 'red'].map((c) => css.getPropertyValue(`--${c}`).trim());
+
+    const rows: Row[] = Array.from({ length: MAX_USERS }, (_, i) => ({
+      small: false, active: false, y: 0, slot: 0, alpha: 0, state: 'wait', since: (i * 0.618) % 1, arrive: 0, travel: 0, written: 0, next: 0, length: ANSWER_TOKENS, out: [],
+    }));
+    let W = 0, H = 0, clock = 1, now!: Scenario, told: Scenario | undefined, timer = 0;
+    const reveal = { x: reduced ? 1 : 0 };
+    const car = mobile ? 13 : 24, pitch = car + 3, dot = mobile ? 8 : 11, top = mobile ? 40 : 60;
+    let stop = 0, gateIn = 0, gateOut = 0, rejoin = 0;
+    // The two GPUs. `size`, `weights`, `shared` and `cell` ease towards the current settings, as fractions of the board or of a GPU.
+    const gpus = [LARGE, SMALL].map((model) => ({ model, slots: 0, speed: 30, y: 0, size: model === LARGE ? 1 : 0, weights: 0, shared: 0, cell: 0 }));
+
+    function read(): Scenario {
+      const users = +field('users').value, share = +field('share').value / 100;
+      const input = { users, batching: field('batching').checked, prefixCache: field('prefixCache').checked, quantised: field('quantised').checked, smallModelShare: share };
+      return { input, all: simulate(input), toSmall: Math.round(users * share) };
+    }
+
+    function step(dt: number, settle = false) {
+      const { input, toSmall } = now, k = settle ? 1 : 1 - Math.exp(-dt * 8), area = H - top - (mobile ? 14 : 24);
+      clock += dt;
+      gpus.forEach((g, m) => {
+        const load = m ? toSmall : input.users - toSmall;
+        const r = load ? simulate({ ...input, users: load, smallModelShare: m }) : undefined;
+        g.slots = r ? load - r.waiting : 0;
+        g.speed = r?.perUser ?? g.speed;
+        const tokens = UNIQUE_TOKENS + ANSWER_TOKENS + (input.prefixCache ? 0 : SHARED_TOKENS);
+        g.weights = lerp(g.weights, (g.model.weightsGB * (input.quantised ? QUANTISED_SIZE : 1)) / BUDGET, k);
+        g.shared = lerp(g.shared, input.prefixCache && load ? (SHARED_TOKENS * g.model.kvGB) / BUDGET : 0, k);
+        g.cell = lerp(g.cell, (tokens * g.model.kvGB) / BUDGET, k);
+        g.size = lerp(g.size, m ? (toSmall ? 0.27 : 0) : toSmall ? 0.62 : 1, k);
+      });
+      gpus[0].y = top; gpus[1].y = top + area * (1 - gpus[1].size);
+
+      const split = toSmall && toSmall < input.users ? 2 : 0;
+      const gap = Math.min(44, area / (input.users + split));
+      const first = top + (area - gap * (input.users + split - 1)) / 2;
+      rows.forEach((row, i) => {
+        row.active = i < input.users;
+        row.small = row.active && i >= input.users - toSmall;
+        if (!row.active) row.state = 'wait';
+        else row.y = row.alpha < 0.02 ? first + gap * (i + (row.small ? split : 0)) : lerp(row.y, first + gap * (i + (row.small ? split : 0)), k);
+        row.alpha = lerp(row.alpha, +row.active, k);
+        row.arrive = lerp(row.arrive, 1, k);
+      });
+
+      gpus.forEach((g, m) => {
+        const mine = rows.filter((r) => r.active && r.small === !!m);
+        let busy = mine.filter((r) => r.state !== 'wait');
+        for (const row of busy.slice(g.slots)) Object.assign(row, { state: 'wait', since: clock, arrive: 1 });
+        const queue = mine.filter((r) => r.state === 'wait').sort((a, b) => a.since - b.since);
+        // One start per frame keeps the answers out of step with each other.
+        for (const row of queue.slice(0, Math.min(settle ? MAX_USERS : 1, Math.max(0, g.slots - busy.length)))) {
+          Object.assign(row, { state: 'go', travel: 0, written: 0, next: 0, slot: 0, length: ANSWER_TOKENS * gsap.utils.random(0.6, 1.4) });
+          if (!settle) continue;
+          const i = rows.indexOf(row);
+          Object.assign(row, { state: 'write', travel: W, length: ANSWER_TOKENS, written: ANSWER_TOKENS * ((i * 0.382 + 0.3) % 1), arrive: 1 });
+          row.next = Math.ceil(row.written / DOT) * DOT;
+          const done = (row.written / DOT) * dot;
+          row.out = Array.from({ length: Math.ceil(W / dot) }, (_, j) => (j + (row.written % DOT) / DOT) * dot).filter((d) => d < done || d > done + 50);
+        }
+        busy = mine.filter((r) => r.state !== 'wait');
+        const cell = g.cell * g.size * area, free = (1 - g.weights) * g.size * area;
+        const start = g.y + (free - cell * busy.length + g.shared * g.size * area) / 2;
+        busy.forEach((row, j) => {
+          const y = start + cell * (j + 0.5);
+          row.slot = row.slot && !settle ? lerp(row.slot, y, k) : y;
+        });
+      });
+
+      for (const row of rows) {
+        const written = gpus[+row.small].speed * PACE * dt, speed = (written / DOT) * dot;
+        row.out = row.out.map((d) => d + speed).filter((d) => gateOut + d < W);
+        if (row.state === 'wait') continue;
+        row.travel += (W * 0.7 + 200) * dt;
+        if (row.state === 'go' && row.travel >= gateIn - stop) row.state = 'write';
+        if (row.state !== 'write') continue;
+        row.written += written;
+        for (; row.next <= row.written; row.next += DOT) row.out.push(((row.written - row.next) / DOT) * dot);
+        if (row.written >= row.length) Object.assign(row, { state: 'wait', since: clock, arrive: 0 });
+      }
+    }
+
+    const ease = (t: number) => t * t * (3 - 2 * t);
+    const lane = (row: Row, x: number) => {
+      const t = x < gateIn ? clamp((x - stop) / (gateIn - stop)) : 1 - clamp((x - gateOut) / (rejoin - gateOut));
+      return lerp(row.y, row.slot, ease(t));
+    };
+
+    function draw() {
+      const { input, all, toSmall } = now, area = H - top - (mobile ? 14 : 24);
+      const cars = input.prefixCache ? 1 : 3;
+      const thick = Math.min(mobile ? 9 : 14, Math.max(2.5, (area / (input.users + 2)) * 0.52));
+      ctx.clearRect(0, 0, W, H);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, W * reveal.x, H); ctx.clip();
+
+      ctx.strokeStyle = cloud; ctx.lineWidth = 1;
+      for (const row of rows) {
+        if (row.alpha < 0.02) continue;
+        const live = row.state !== 'wait';
+        ctx.globalAlpha = row.alpha * (live ? 0.34 : 0.16);
+        ctx.beginPath(); ctx.moveTo(0, row.y); ctx.lineTo(stop, row.y);
+        if (live) {
+          const a = (gateIn - stop) / 3, b = (rejoin - gateOut) / 3;
+          ctx.bezierCurveTo(stop + a, row.y, gateIn - a, row.slot, gateIn, row.slot);
+          ctx.moveTo(gateOut, row.slot);
+          ctx.bezierCurveTo(gateOut + b, row.slot, rejoin - b, row.y, rejoin, row.y);
+        } else ctx.moveTo(rejoin, row.y);
+        ctx.lineTo(W, row.y); ctx.stroke();
+      }
+
+      for (const g of gpus) {
+        const h = g.size * area, w = gateOut - gateIn;
+        if (h < 4) continue;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = `color-mix(in srgb, ${enamel} 45%, ${ink})`;
+        ctx.fillRect(gateIn, g.y, w, h);
+        ctx.fillStyle = `color-mix(in srgb, ${enamel} 82%, ${cloud})`;
+        const block = g.weights * h;
+        ctx.fillRect(gateIn, g.y + h - block, w, block);
+        if (block > 22) { ctx.fillStyle = cloud; ctx.fillText(gateOut - gateIn < 150 ? 'Weights' : 'Model weights', gateIn + (mobile ? 8 : 14), g.y + h - block / 2 + 5); }
+        const busy = rows.filter((r) => r.active && r.state !== 'wait' && r.small === (g.model === SMALL));
+        const cell = g.cell * h, shared = g.shared * h;
+        ctx.fillStyle = amber;
+        if (busy.length && shared > 0.5) ctx.fillRect(gateIn, Math.min(...busy.map((r) => r.slot)) - cell / 2 - shared - 1, w, Math.max(1.5, shared));
+        for (const row of busy) {
+          const size = Math.max(1, cell * 0.7);
+          const fill = clamp((row.travel - gateIn + stop) / (cars * pitch)) * 0.6 + clamp(row.written / row.length) * 0.4;
+          ctx.globalAlpha = 0.25; ctx.fillRect(gateIn, row.slot - size / 2, w, size);
+          ctx.globalAlpha = 1; ctx.fillRect(gateIn, row.slot - size / 2, w * fill, size);
+        }
+      }
+
+      const piece = (row: Row, from: number, to: number) => { ctx.moveTo(from, lane(row, from)); ctx.lineTo(to, lane(row, to)); };
+      ctx.lineWidth = thick;
+      for (const row of rows) {
+        if (row.alpha < 0.02) continue;
+        ctx.globalAlpha = row.alpha;
+        const live = row.state !== 'wait';
+        // Red is mixed with a little cloud so it reads on the dark board.
+        ctx.strokeStyle = live ? amber : `color-mix(in srgb, ${red} 80%, ${cloud})`;
+        ctx.beginPath();
+        const front = stop - 8 - (1 - row.arrive) * stop + (live ? row.travel : 0);
+        for (let c = 0; c < cars; c++) {
+          const head = front - c * pitch;
+          if (head - car < gateIn) piece(row, head - car, Math.min(head, gateIn));
+        }
+        ctx.stroke();
+        ctx.strokeStyle = amber;
+        ctx.beginPath();
+        for (const d of row.out) piece(row, gateOut + d, gateOut + d + dot * 0.58);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.fillStyle = cloud;
+      const label = mobile ? 26 : 36, pad = parseFloat(getComputedStyle(why).paddingLeft);
+      ctx.fillText(`${all.waiting} waiting`, pad, label);
+      ctx.fillText(mobile ? 'Memory' : 'GPU memory', gateIn, label);
+      ctx.fillText(mobile ? `${input.users - all.waiting} served` : `${input.users - all.waiting} being answered`, gateOut + (mobile ? 12 : 24), label);
+      if (toSmall && gpus[1].size > 0.2) ctx.fillText(gateOut - gateIn < 150 ? 'Small' : 'Small model’s GPU', gateIn, gpus[1].y - (mobile ? 7 : 10));
+    }
+
+    function settle() {
+      for (const row of rows) Object.assign(row, { state: 'wait', alpha: 0, arrive: 1, out: [] });
+      step(0, true); draw();
+    }
+    function resize() {
+      const ratio = Math.min(2, devicePixelRatio);
+      W = canvas.clientWidth; H = canvas.clientHeight;
+      canvas.width = W * ratio; canvas.height = H * ratio;
+      ctx.scale(ratio, ratio);
+      ctx.font = `560 ${mobile ? 14 : 16}px "Archivo Variable", sans-serif`;
+      stop = mobile ? 3 * pitch + 14 : parseFloat(getComputedStyle(why).paddingLeft) + 3 * pitch + 8;
+      gateIn = W * (mobile ? 0.45 : 0.43); gateOut = W * (mobile ? 0.68 : 0.6); rejoin = Math.min(W, gateOut + (gateIn - stop) * 1.1);
+      settle();
+    }
+    function update() {
+      now = read();
+      const { input, all } = now;
+      const show = (sel: string, text: string) => (root.querySelector(sel)!.textContent = text);
+      show('[data-show=users]', `${input.users}`);
+      show('[data-show=share]', `${Math.round(input.smallModelShare * 100)}%`);
+      field('share').setAttribute('aria-valuetext', `${Math.round(input.smallModelShare * 100)}%`);
+      show('[data-out=firstToken]', all.firstToken < 90 ? `${time(all.firstToken)} s` : `${(all.firstToken / 60).toFixed(1)} min`);
+      show('[data-out=words]', count(all.tokensPerSecond * 0.75, all.tokensPerSecond < 130 ? 1 : 10));
+      show('[data-out=memory]', `${Math.round(all.memoryUsed * 100)}%`);
+      show('[data-out=tokens]', count(all.tokensBilled));
+      for (const el of form.querySelectorAll<HTMLInputElement>('[type=range]')) el.style.setProperty('--at', `${(+el.value - +el.min) / (+el.max - +el.min)}`);
+      clearTimeout(timer);
+      // Wait for a drag to pause, so the sentence compares where it started with where it ended.
+      timer = window.setTimeout(() => {
+        if (JSON.stringify(told?.input) === JSON.stringify(now.input)) return;
+        why.textContent = explain(now, told);
+        told = now;
+      }, told ? 350 : 0);
+      if (reduced && W) settle();
+    }
+
+    update();
+    resize();
+    const sizes = new ResizeObserver(() => (canvas.clientWidth !== W || canvas.clientHeight !== H) && resize());
+    sizes.observe(canvas);
+    let last: EventTarget | null = null;
+    const change = (e: Event) => {
+      if (e.target !== last) told = now; // compare one setting at a time
+      last = e.target;
+      update();
+    };
+    form.addEventListener('input', change);
+    const block = (e: Event) => e.preventDefault();
+    form.addEventListener('submit', block);
+
+    const tick = (_: number, ms: number) => { step(Math.min(ms, 50) / 1000); draw(); };
+    const seen = new IntersectionObserver(([e]) => (e.isIntersecting ? gsap.ticker.add(tick) : gsap.ticker.remove(tick)));
+    if (reduced) document.fonts.ready.then(draw);
+    else {
+      seen.observe(canvas);
+      // The line is laid from left to right as the desk scrolls in.
+      gsap.to(reveal, { x: 1, ease: 'none', scrollTrigger: { trigger: form, start: 'top 80%', end: 'top 25%', scrub: 0.6 } });
+    }
+    return () => {
+      sizes.disconnect(); seen.disconnect(); gsap.ticker.remove(tick); clearTimeout(timer);
+      form.removeEventListener('input', change); form.removeEventListener('submit', block);
+    };
+  });
+</script>

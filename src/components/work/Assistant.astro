@@ -1,0 +1,239 @@
+---
+import { projects } from '../../lib/content';
+import Tag from '../Tag.astro';
+const { name, role, summary, points } = projects.assistant;
+
+// The illustration: first come, first served, and a request joins the running batch as soon as a slot is free.
+const SLOTS = 6, TICKS = 31, BLOCKS = 40, STILL = 21;
+// C, the slowest, outlasts the whole scene while the others come and go.
+// [tick it arrives, cache blocks its question needs, ticks it runs]
+const queue = [
+  [-1, 2, 5], [-1, 3, 12], [-1, 3, 32], [-1, 1, 8], [-1, 2, 10], [-1, 4, 6], [-1, 2, 9], [-1, 1, 5],
+  [1, 3, 11], [3, 2, 6], [4, 4, 9], [6, 1, 4], [8, 2, 12], [10, 3, 7], [12, 1, 5], [12, 2, 10],
+  [15, 3, 6], [16, 2, 8], [18, 1, 12], [20, 4, 7], [21, 2, 9], [22, 1, 6], [25, 3, 9], [26, 2, 9], [28, 1, 9],
+];
+const free = Array(SLOTS).fill(0);
+const requests = queue.map(([arrive, question, length], i) => {
+  const lane = free.indexOf(Math.min(...free));
+  const start = Math.max(free[lane], arrive);
+  free[lane] = start + length;
+  return { id: String.fromCharCode(65 + i), arrive, question, start, end: start + length, lane };
+});
+
+// Who owns each cache block at every tick. Blocks go to the first free places, so one request's need not be neighbours.
+const owners: string[] = [];
+const cache: string[] = Array(BLOCKS).fill('.');
+for (let t = 0; t <= TICKS; t++) {
+  for (const r of requests) if (r.end === t) cache.forEach((o, i) => o === r.id && (cache[i] = '.'));
+  for (const r of requests) if (r.start <= t && t < r.end) {
+    const need = r.question + Math.floor((t - r.start) / 4);
+    while (cache.filter((o) => o === r.id).length < need) {
+      const spot = cache.indexOf('.');
+      if (spot < 0) throw new Error('Assistant: the drawn cache is too small');
+      cache[spot] = r.id;
+    }
+  }
+  owners.push(cache.join(''));
+}
+
+// Without JS or with reduced motion, the board stands still at STILL.
+const still = requests.map((r, i) => {
+  const place = requests.slice(0, i).filter((o) => o.start > STILL).length;
+  return r.start <= STILL ? { x: r.start - STILL, y: r.lane, in: 1 } : { x: place, y: -1.35, in: r.arrive <= STILL ? 1 : 0 };
+});
+---
+<section id="assistant" data-tone="light">
+  <header>
+    <h2>{name}</h2>
+    <div class="intro"><p class="role">{role}</p><p>{summary}</p></div>
+  </header>
+
+  <div class="run">
+    <div class="scene">
+      <div class="says">
+        <ol>
+          <li><span>Every answer grows one token at a time.</span></li>
+          <li><span>One finishes. The next boards at once.</span></li>
+          <li><span>Nobody waits for the slowest request.</span></li>
+        </ol>
+        <p>Each row is a GPU slot. A letter is a question, and the cells after it are its answer’s tokens. This is continuous batching, illustrated, not measured.{points[2].example && <> <Tag /></>}</p>
+      </div>
+
+      <div class="board" data-owners={JSON.stringify(owners)} data-ticks={TICKS} style={`--t: ${STILL}`}>
+        <div class="lanes" aria-hidden="true" style={`--lanes: ${SLOTS}`}>
+          {Array.from({ length: SLOTS }, (_, i) => <div class="lane" style={`--y: ${i}`}><span>Slot {i + 1}</span></div>)}
+          <div class="past"><div class="strip">
+            {requests.filter((r) => r.start < TICKS).map((r) => (
+              <div class:list={['train', { done: r.end <= STILL }]} data-end={r.end} style={`--x: ${r.start + 1}; --y: ${r.lane}; --n: ${r.end - r.start - 1}`} />
+            ))}
+          </div></div>
+          <div class="now"></div>
+          <span class="waiting">Waiting</span>
+          {requests.map((r, i) => (
+            <div class:list={['chip', { done: r.end <= STILL }]} data-arrive={r.arrive} data-start={r.start} data-end={r.end} data-lane={r.lane}
+              style={`--x: ${still[i].x}; --y: ${still[i].y}; opacity: ${still[i].in}`}>{r.id}</div>
+          ))}
+        </div>
+        <div class="cache">
+          <p><strong>KV cache.</strong> What the model has worked out so far for each question, kept in GPU memory. When an answer ends, its blocks are free again.</p>
+          <div class="blocks" aria-hidden="true">{[...owners[STILL]].map((o) => <i class:list={{ on: o !== '.' }}>{o === '.' ? '' : o}</i>)}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <ul class="points">
+    {points.map((p) => <li>{p.text}{p.example && <> <Tag /></>}</li>)}
+  </ul>
+</section>
+
+<style>
+  #assistant { position: relative; background: var(--fog); color: var(--ink); }
+  header { padding: var(--section) var(--gutter) clamp(4rem, 12svh, 8rem); display: grid; gap: clamp(2rem, 6svh, 4rem); }
+  header h2 { font-size: var(--project); font-stretch: 125%; margin-left: -0.04em; }
+  .intro { display: grid; grid-template-columns: 1fr 2fr; gap: 1rem 2rem; font-size: var(--lead); line-height: 1.4; }
+  .role { font-weight: 640; }
+  .intro p + p { color: var(--slate); max-width: 32em; }
+
+  .scene { display: flex; flex-direction: column; min-height: 100svh; overflow: clip; }
+  .says { padding: clamp(1.5rem, 5.5svh, 3.5rem) var(--gutter) clamp(1.25rem, 3.5svh, 2.25rem); }
+  .says ol { display: grid; gap: 0.35rem; font-size: clamp(1.9rem, 3.9vw, 4.25rem); font-stretch: 115%; font-weight: 680; line-height: 1.08; letter-spacing: -0.03em; }
+  .says li { text-wrap: balance; }
+  .says li span { display: block; }
+  .says p { margin-top: 0.75rem; color: var(--slate); max-width: none; }
+
+  .board {
+    --c: clamp(22px, 3vw, 56px); --h: clamp(26px, 7.2svh, 84px); --line: 67%;
+    flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 1.5rem;
+    background: var(--ink); color: var(--cloud); padding-bottom: clamp(1rem, 4svh, 2.5rem);
+  }
+  .lanes { position: relative; height: calc(var(--h) * var(--lanes)); margin-top: calc(var(--h) * 1.7); }
+  .lane, .train, .chip { position: absolute; top: calc((var(--h) - var(--car)) / 2); height: var(--car); --car: calc(var(--h) * 0.7); }
+  .lane { inset-inline: 0; translate: 0 calc(var(--y) * var(--h)); display: flex; align-items: center; justify-content: flex-end; padding-right: var(--gutter); }
+  .lane::before { content: ''; flex: 1; height: 1px; margin-right: 1rem; background: color-mix(in srgb, var(--cloud) 22%, var(--ink)); }
+  .lane span, .waiting { font-size: var(--small); color: #a9c0b7; }
+  .past { position: absolute; inset: 0 auto 0 0; width: var(--line); overflow: clip; }
+  .strip { position: absolute; left: 100%; inset-block: 0; transform: translateX(calc(var(--t) * var(--c) * -1)); will-change: transform; }
+  .train {
+    left: calc(var(--x) * var(--c)); width: calc(var(--n) * var(--c)); translate: 0 calc(var(--y) * var(--h));
+    background: var(--amber); transition: background-color 0.5s ease;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect x='4%25' width='92%25' height='100%25' rx='4'/%3E%3C/svg%3E") 0 0 / var(--c) 100% repeat-x;
+  }
+  .chip {
+    left: calc(var(--line) + var(--c) * 0.04); width: calc(var(--c) * 0.92); border-radius: 4px;
+    transform: translate(calc(var(--x) * var(--c)), calc(var(--y) * var(--h)));
+    display: grid; place-items: center; background: var(--cloud); color: var(--ink);
+    font-weight: 680; font-size: clamp(0.8rem, 1.2vw, 1.15rem); line-height: 1; transition: background-color 0.5s ease, color 0.5s ease;
+  }
+  .train.done { background: var(--enamel); }
+  .chip.done { background: var(--enamel); color: var(--cloud); }
+  .now { position: absolute; left: var(--line); inset-block: calc(var(--h) * -1.35) 0; width: 2px; margin-left: -1px; background: var(--cloud); }
+  .waiting { position: absolute; right: calc(100% - var(--line) + 0.9rem); top: calc(var(--h) * -1.35); line-height: var(--h); }
+
+  .cache { padding-inline: var(--gutter); display: grid; gap: 0.75rem; }
+  .cache p { max-width: none; font-size: var(--small); color: #a9c0b7; }
+  .cache strong { color: var(--cloud); font-weight: 640; }
+  .blocks { display: grid; grid-template-columns: repeat(40, 1fr); gap: 3px; }
+  .blocks i {
+    display: grid; place-items: center; height: clamp(22px, 4.4svh, 44px); border-radius: 3px;
+    font-size: clamp(0.75rem, 1vw, 0.95rem); font-weight: 640; font-style: normal; line-height: 1; color: var(--ink);
+    background: color-mix(in srgb, var(--enamel) 45%, var(--ink)); transition: background-color 0.35s ease;
+  }
+  .blocks .on { background: var(--amber); }
+
+  .points { display: grid; grid-template-columns: 1fr 1fr; gap: 0 clamp(2rem, 5vw, 5rem); padding: var(--section) var(--gutter); }
+  .points li { padding-block: 1.35rem; border-top: 1px solid color-mix(in srgb, var(--ink) 25%, var(--fog)); font-size: var(--lead); line-height: 1.35; text-wrap: balance; }
+
+  @media (max-width: 767px) {
+    .intro, .points { grid-template-columns: 1fr; }
+    header h2 { font-stretch: 100%; }
+    .board { --h: clamp(26px, 5svh, 48px); --line: 62%; }
+    .blocks { grid-template-columns: repeat(10, 1fr); }
+    .blocks i { height: clamp(16px, 2.9svh, 28px); }
+  }
+  @media (max-width: 379px) { .says ol { font-size: min(1.7rem, 7.4vw); } }
+  @media (max-width: 767px) and (max-height: 700px) {
+    .says { padding-block: 1rem; }
+    .says p, .cache p { font-size: 0.875rem; line-height: 1.35; }
+    .board { --h: clamp(24px, 5.4svh, 38px); gap: 1rem; }
+    .blocks { grid-template-columns: repeat(20, 1fr); gap: 2px; }
+    .blocks i { height: 22px; font-size: 0.6875rem; }
+  }
+  @media (max-height: 480px) {
+    .says { padding-block: 0.9rem 0.75rem; }
+    .says p { margin-top: 0.4rem; font-size: var(--small); }
+    .board { --h: 5svh; gap: 0.75rem; padding-bottom: 0.75rem; }
+    .lane span, .waiting, .chip, .cache p { font-size: 0.75rem; }
+    .cache { gap: 0.4rem; }
+  }
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    .run { height: 520svh; }
+    .scene { position: sticky; top: 0; height: 100svh; }
+    .says li { display: grid; grid-area: 1 / 1; overflow: clip; padding-bottom: 0.12em; }
+  }
+</style>
+
+<script>
+  import { gsap, motion } from '../../lib/motion';
+
+  motion('#assistant', ({ root, reduced }) => {
+    if (reduced) return;
+    const board = root.querySelector<HTMLElement>('.board')!;
+    const owners: string[] = JSON.parse(board.dataset.owners!);
+    const last = Number(board.dataset.ticks);
+    const trains = [...root.querySelectorAll<HTMLElement>('.train')].map((el) => ({ el, end: Number(el.dataset.end) }));
+    const chips = [...root.querySelectorAll<HTMLElement>('.chip')].map((el) => {
+      const [arrive, start, end, lane] = ['arrive', 'start', 'end', 'lane'].map((k) => Number(el.dataset[k]));
+      return { el, arrive, start, end, lane };
+    });
+    const blocks = [...root.querySelectorAll<HTMLElement>('.blocks i')];
+    const ease = gsap.parseEase('power2.inOut');
+    const clamp = gsap.utils.clamp(0, 1);
+    const BOARD = 0.4; // the first part of each tick is for boarding, the rest moves the whole batch one cell
+    const clock = { t: -1 };
+    let shown = '';
+    let edge = 0; // the page's left margin, in cells: the slowest request's letter stops there instead of leaving
+    const measure = () => {
+      const strip = root.querySelector<HTMLElement>('.now')!.offsetLeft - parseFloat(getComputedStyle(board.querySelector('.cache')!).paddingLeft);
+      edge = Math.ceil((-strip * 0.92) / chips[0].el.offsetWidth);
+    };
+
+    const render = () => {
+      const { t } = clock;
+      const tick = Math.max(0, Math.floor(t));
+      const now = tick + ease(clamp((t - tick - BOARD) / (1 - BOARD)));
+      board.style.setProperty('--t', String(now));
+      for (const { el, end } of trains) el.classList.toggle('done', t >= end);
+      let ahead = 0; // how many are still in the queue in front of this one
+      for (const { el, arrive, start, end, lane } of chips) {
+        const seat = ease(clamp((t - start) / BOARD));
+        const here = arrive < 0 ? 1 : clamp(t - arrive + 1);
+        el.style.setProperty('--x', String(t < start + BOARD ? ahead * (1 - seat) + (1 - here) * 4 : Math.max(start - now, end > last ? edge : -Infinity)));
+        el.style.setProperty('--y', String(-1.35 + (lane + 1.35) * seat));
+        el.style.opacity = String(here);
+        el.classList.toggle('done', t >= end);
+        ahead += 1 - seat;
+      }
+      const cache = t < 0 ? '.'.repeat(blocks.length) : owners[Math.min(tick, last)];
+      if (cache === shown) return;
+      shown = cache;
+      blocks.forEach((el, i) => {
+        el.classList.toggle('on', cache[i] !== '.');
+        el.textContent = cache[i] === '.' ? '' : cache[i];
+      });
+    };
+
+    measure();
+    render();
+    const run = root.querySelector('.run');
+    gsap.to(clock, { t: last, ease: 'none', onUpdate: render, scrollTrigger: { trigger: run, start: 'top 45%', end: 'bottom bottom', scrub: 0.6, onRefresh: () => { measure(); render(); } } });
+
+    // The lines roll like a station indicator.
+    const lines = root.querySelectorAll('.says li span');
+    const roll = gsap.timeline({ defaults: { ease: 'power2.inOut', duration: 0.05 }, scrollTrigger: { trigger: run, start: 'top top', end: 'bottom bottom', scrub: 0.6 } });
+    roll.set({}, {}, 1);
+    [0.27, 0.62].forEach((at, i) => {
+      roll.fromTo(lines[i], { yPercent: 0 }, { yPercent: -115, immediateRender: false }, at).fromTo(lines[i + 1], { yPercent: 115 }, { yPercent: 0 }, at);
+    });
+  });
+</script>

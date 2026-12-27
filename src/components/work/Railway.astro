@@ -1,0 +1,231 @@
+---
+import { projects } from '../../lib/content';
+import Tag from '../Tag.astro';
+const { name, summary, points } = projects.railway;
+
+const SHARED = 7, DOCS = 14, BEST = [3, 8, 11];
+// u runs along the line and v across it, so one drawing serves wide screens (left to right) and tall ones (top to bottom).
+const wide = {
+  id: 'wide', w: 1440, h: 600, start: -1500, port: 1070, main: 292, side: 136, branch: 512, sideAt: 520, branchAt: 60,
+  len: 50, gap: 6, thick: 56, q: 72, model: [1080, 24, 324, 380], small: [1080, 442, 140, 140],
+};
+const tall = {
+  id: 'tall', w: 390, h: 460, start: -500, port: 350, main: 176, side: 264, branch: 58, sideAt: 136, branchAt: 14,
+  len: 13, gap: 4, thick: 20, q: 24, model: [358, 134, 98, 236], small: [358, 32, 52, 52],
+};
+const drawings = [wide, tall].map((g) => {
+  const flip = g.id === 'tall';
+  const at = (u: number, v: number) => (flip ? `${v} ${u}` : `${u} ${v}`);
+  const line = (v: number, turn: number) => `M${at(g.start, g.main)}L${at(turn, g.main)}L${at(turn + Math.abs(v - g.main), v)}L${at(g.model[0], v)}`;
+  const box = ([u, v, du, dv]: number[]) => (flip ? { x: v, y: u, width: dv, height: du } : { x: u, y: v, width: du, height: dv });
+  const pitch = g.len + g.gap;
+  const put = (front: number, v: number, len = g.len) => `translate(${at(front - len / 2, v)}) rotate(${flip ? 90 : 0})`;
+  const tail = g.port - BEST.length * pitch - g.q - g.gap;
+  return {
+    ...g, flip, at, pitch, put, tail, model: box(g.model), small: box(g.small),
+    mainLine: line(g.main, g.sideAt), 
+    cells: Array.from({ length: SHARED + DOCS + 1 }, (_, i) => {
+      const px = (box(g.model).width - (flip ? 28 : 44)) / 7, py = (box(g.model).height - (flip ? 28 : 44)) / 4, space = flip ? 4 : 7;
+      return { x: box(g.model).x + (flip ? 16 : 25.5) + (i % 7) * px, y: box(g.model).y + (flip ? 16 : 25.5) + Math.floor(i / 7) * py, width: px - space, height: py - space, rx: flip ? 2 : 4 };
+    }),
+    sideLine: line(g.side, g.sideAt), branchLine: line(g.branch, g.branchAt),
+    car: { x: -g.len / 2, y: -g.thick / 2, width: g.len, height: g.thick, rx: g.thick / 7 },
+    ask: { x: -g.q / 2, y: -g.thick / 2, width: g.q, height: g.thick, rx: g.thick / 2 },
+  };
+});
+---
+<section id="railway" data-tone="dark">
+  <header>
+    <h2>{name}</h2>
+    <p>{summary}</p>
+  </header>
+  <div class="run"><div class="scene">
+      <ul class="words">{points.map((p) => <li>{p.text}{p.example && <> <Tag /></>}</li>)}</ul>
+    {drawings.map((g) => (
+      <svg class={g.id} viewBox={`0 0 ${g.w} ${g.h}`} preserveAspectRatio={g.flip ? 'xMidYMax' : 'xMaxYMid'} aria-hidden="true"
+        data-geo={JSON.stringify({ start: g.start, port: g.port, buffer: (g.flip ? 358 : 1080) - g.port, sideAt: g.sideAt, pitch: g.pitch, gap: g.gap, len: g.len, q: g.q, best: BEST, flip: g.flip })}>
+        <path class="track side" d={g.sideLine} />
+        <path class="track branch" d={g.branchLine} />
+        <path class="track main" d={g.mainLine} />
+        {Array.from({ length: DOCS - BEST.length }, (_, i) => <g class="ghost" transform={g.put(g.tail - i * g.pitch, g.main)}><rect {...g.car} /></g>)}
+        {Array.from({ length: SHARED }, (_, i) => (
+          <g class="shared" transform={g.put(g.port - i * g.pitch, g.side)}><rect {...g.car} /><rect class="live" {...g.car} /></g>
+        ))}
+        {Array.from({ length: DOCS }, (_, i) => (
+          <g class:list={['doc', { cut: !BEST.includes(i) }]} transform={g.put(g.port - BEST.filter((b) => b < i).length * g.pitch, g.main)}>
+            <rect class="bed" {...g.car} />
+            <g class="face"><rect class="live" {...g.car} /><path d={g.flip ? 'M-2 6v-12M2 6v-7' : 'M-15 -7h30M-15 7h19'} /></g>
+          </g>
+        ))}
+        {[['question', g.tail + g.q + g.gap, g.main], ['simple', g.port, g.branch]].map(([kind, front, v]) => (
+          <g class={kind as string} transform={g.put(front as number, v as number, g.q)}>
+            <rect {...g.ask} /><text transform={g.flip ? 'rotate(-90)' : undefined} dy="0.36em">?</text>
+          </g>
+        ))}
+        <rect class="block" {...g.model} rx="6" />
+        <rect class="plate" x={g.model.x + 9} y={g.model.y + 9} width={g.model.width - 18} height={g.model.height - 18} rx="2" />
+        <rect class="block" {...g.small} rx="6" />
+        {g.cells.map((c, i) => {
+          const cut = i >= SHARED && i < SHARED + DOCS && !BEST.includes(i - SHARED);
+          return <><rect class="slot" {...c} /><rect class:list={['cell', { cached: i < SHARED, dropped: cut }]} {...c} /></>;
+        })}
+        <circle class="lamp lamp-small" cx={g.small.x + g.small.width - (g.flip ? 14 : 24)} cy={g.small.y + (g.flip ? 14 : 24)} r={g.flip ? 4 : 6} />
+        <g class="tag-shared" transform={`translate(${g.at(g.port - (SHARED * g.pitch - g.gap) / 2, g.side)})`}>
+          {g.flip ? <text x="18" y="-10">Shared<tspan x="18" dy="1.15em">instructions</tspan><tspan class="cache" x="18" dy="1.15em">from cache</tspan></text> : <text class="mid" y="-46">Shared instructions<tspan class="cache">, read from cache</tspan></text>}
+        </g>
+        <g class="tag-docs" transform={`translate(${g.at(g.port - (BEST.length * g.pitch - g.gap) / 2, g.main)})`}>
+          {['Documents', 'Best paragraphs'].map((t, i) => g.flip
+            ? <text class={`end t${i}`} x="-18" y={i ? -3 : 5}>{t.split(' ')[0]}{i > 0 && <tspan x="-18" dy="1.15em">paragraphs</tspan>}</text>
+            : <text class={`mid t${i}`} y="60">{t}</text>)}
+        </g>
+        <text class="end" x={g.model.x + g.model.width - (g.flip ? 18 : 30)} y={g.model.y + g.model.height - (g.flip ? 13 : 38)}>Closed model</text>
+        {g.flip ? <text class="mid" x={g.branch} y={g.small.y + g.small.height + 22}>Smaller model</text> : <text x={g.small.x + g.small.width + 18} y={g.branch + 6}>Smaller model</text>}
+      </svg>
+    ))}
+    <p class="note"><Tag /> An illustration of common methods, not measured results from this project.</p>
+  </div></div>
+</section>
+
+<style>
+  #railway { position: relative; background: var(--enamel); color: var(--cloud); }
+  header { display: grid; gap: clamp(2rem, 6svh, 4rem); padding: var(--section) var(--gutter) clamp(3rem, 8svh, 6rem); }
+  h2 { font-size: var(--project); }
+  header p { font-size: var(--lead); line-height: 1.38; }
+  .scene { padding-bottom: 2rem; overflow: clip; }
+  .words, .note { margin-inline: var(--gutter); }
+  .words { display: grid; gap: 0.6rem 3rem; }
+  .note { max-width: none; font-size: var(--small); }
+  svg { width: 100%; margin-block: 2.5rem 1.5rem; overflow: visible; }
+  .tall { display: none; }
+
+  .track { fill: none; stroke: var(--cloud); stroke-width: 3; }
+  .side, .branch { opacity: 0.55; }
+  .ghost rect { fill: none; stroke: var(--cloud); stroke-width: 1.25; stroke-dasharray: 3 4; opacity: 0.6; }
+  .live, .question rect, .simple rect { fill: var(--amber); }
+  .bed { fill: var(--enamel); }
+  .shared rect { fill: color-mix(in srgb, var(--cloud) 45%, var(--enamel)); }
+  /* The same half light in the siding and in the model: read from cache, not worked out again. */
+  .shared .live, .cached { fill: var(--amber); opacity: 0.55; }
+  .doc path { stroke: var(--ink); stroke-width: 2.5; }
+  .cut, .t0 { opacity: 0; }
+  .block { fill: var(--ink); }
+  .plate { fill: none; stroke: var(--cloud); opacity: 0.22; }
+  .slot { fill: none; stroke: var(--cloud); stroke-width: 1.25; opacity: 0.25; }
+  .cell, .lamp { fill: var(--amber); }
+  .dropped { opacity: 0; }
+  text { fill: var(--cloud); font-size: 22px; font-weight: 560; }
+  .mid, .question text, .simple text { text-anchor: middle; }
+  .end { text-anchor: end; }
+  .question text, .simple text { fill: var(--ink); font-weight: 760; }
+
+  @media (min-width: 768px) and (orientation: landscape) { .words { grid-template-columns: repeat(2, max-content); } }
+  @media (max-width: 767px), (orientation: portrait) {
+    .wide { display: none; }
+    .tall { display: block; max-height: 80svh; overflow: hidden; border-top: 3px solid var(--cloud); }
+    .ghost rect { stroke-dasharray: none; opacity: 0.4; }
+    .tall text { font-size: 15px; }
+    .doc path { stroke-width: 1.5; }
+  }
+
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) and (min-height: 540px) {
+    .run { height: 480svh; }
+    .scene { position: sticky; top: 0; height: 100svh; display: flex; flex-direction: column; padding-block: clamp(1.75rem, 7svh, 4.5rem) clamp(1rem, 3svh, 2rem); }
+    .words li { grid-area: 1 / 1; font-size: clamp(1.6rem, 3.9vw, 4.25rem); font-weight: 640; font-stretch: 112%; line-height: 1.08; letter-spacing: -0.025em; text-wrap: balance; }
+    svg { flex: 1; min-height: 0; margin-block: 1.5rem 1rem; }
+  }
+</style>
+
+<script>
+  import { gsap, motion } from '../../lib/motion';
+
+  motion('#railway', ({ root }) => {
+    const scene = root.querySelector<HTMLElement>('.scene')!;
+    if (getComputedStyle(scene).position !== 'sticky') return; // the static layout is already the finished picture
+    const svg = [...root.querySelectorAll<SVGSVGElement>('svg')].find((s) => s.getClientRects().length)!;
+    const geo = JSON.parse(svg.dataset.geo!) as { start: number; port: number; buffer: number; sideAt: number; pitch: number; gap: number; len: number; q: number; best: number[]; flip: boolean };
+    const all = (sel: string) => gsap.utils.toArray<SVGGraphicsElement>(sel, svg);
+    const [main, side, branch] = ['.main', '.side', '.branch'].map((sel) => svg.querySelector<SVGPathElement>(sel)!);
+    const shared = all('.shared'), docs = all('.doc'), question = all('.question')[0], simple = all('.simple')[0];
+    const sideEnd = side.getTotalLength() - geo.buffer, branchEnd = branch.getTotalLength() - geo.buffer;
+    const lead = shared.length * geo.pitch, end = geo.port + lead;
+
+    const put = (el: Element, path: SVGPathElement, front: number, len: number, squeeze = 1) => {
+      const a = path.getPointAtLength(front - len), b = path.getPointAtLength(front);
+      const angle = a.x === b.x && a.y === b.y ? (geo.flip ? 90 : 0) : Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+      el.setAttribute('transform', `translate(${(a.x + b.x) / 2} ${(a.y + b.y) / 2}) rotate(${angle}) scale(${squeeze} 1)`);
+    };
+    const follow = (el: Element, path: SVGPathElement, s: number) => {
+      const p = path.getPointAtLength(s);
+      el.setAttribute('transform', `translate(${p.x} ${p.y})`);
+    };
+
+    // d: how far the head of the train has come (u). keep: width left of the paragraphs nobody needs. ask: the simple question's run.
+    const s = { d: geo.port * 0.2, keep: 1, ask: 0 };
+    const [sharedTag, docsTag] = [all('.tag-shared')[0], all('.tag-docs')[0]];
+    const render = () => {
+      const head = s.d - geo.start;
+      shared.forEach((el, i) => put(el, side, Math.min(head, sideEnd) - i * geo.pitch, geo.len));
+      follow(sharedTag, side, Math.min(head, sideEnd) - (lead - geo.gap) / 2);
+      let front = head - lead;
+      const first = front;
+      docs.forEach((el, i) => {
+        const width = geo.best.includes(i) ? 1 : s.keep;
+        put(el, main, front, geo.len * width, width);
+        front -= geo.pitch * width;
+      });
+      follow(docsTag, main, (first + front + geo.gap) / 2);
+      put(question, main, front, geo.q);
+      put(simple, branch, branchEnd * s.ask, geo.q);
+    };
+
+    const [specialised, fewer, caching, smaller] = gsap.utils.toArray<HTMLElement>('.words li');
+    const closed = 'inset(-20% 100% -20% 0%)', open = 'inset(-20% 0% -20% 0%)', gone = 'inset(-20% 0% -20% 100%)';
+    gsap.set([fewer, caching, smaller], { clipPath: closed });
+    gsap.set('.shared .live, .cut, .t0', { opacity: 1 });
+    gsap.set('.t1, .ghost, .lamp, .cell', { opacity: 0 });
+    gsap.set('.cache', { fillOpacity: 0 });
+    gsap.set([side, branch], { opacity: 0.3 });
+
+    const hold = end - geo.pitch * 1.6;
+    const tl = gsap.timeline({
+      defaults: { ease: 'none' },
+      onUpdate: render,
+      scrollTrigger: { trigger: '.run', start: 'top 70%', end: 'bottom bottom', scrub: 0.6 },
+    });
+    // Words change the way the train passes: in from the left, out to the right.
+    const say = (from: Element, to: Element, at: number) => tl
+      .fromTo(from, { clipPath: open }, { clipPath: gone, duration: 0.35, immediateRender: false }, at)
+      .fromTo(to, { clipPath: closed }, { clipPath: open, duration: 0.45, immediateRender: false }, at + 0.3);
+
+    // The whole train rolls up. The model's grid fills with everything it would have to read.
+    tl.to(s, { d: geo.sideAt, duration: 2 }, 0)
+      .to(side, { opacity: 1, duration: 0.2 }, 1.9)
+      .to('.tag-shared', { opacity: 0, duration: 0.15 }, 1.9) // its label would cross the wagons on the slope
+      .to('.tag-shared', { opacity: 1, duration: 0.2 }, 2.8)
+      .to(s, { d: hold, duration: 2.2, ease: 'power1.out' }, 2)
+      .to('.cell', { opacity: 1, duration: 0.15, stagger: 0.06 }, 2.4);
+    // The shared part waits in the siding: still read, but from cache.
+    say(specialised, caching, 3.9);
+    tl.to('.shared .live, .cached', { opacity: 0.55, duration: 0.4 }, 4.4)
+      .to('.cache', { fillOpacity: 1, duration: 0.3 }, 4.4)
+      .to(side, { opacity: 0.55, duration: 0.3 }, 4.8);
+    say(caching, smaller, 5.4);
+    tl.to(branch, { opacity: 1, duration: 0.3 }, 5.5)
+      .to(s, { ask: 1, duration: 1.5, ease: 'power1.out' }, 5.6)
+      .to('.lamp-small', { opacity: 1, duration: 0.2 }, 7)
+      .to(branch, { opacity: 0.55, duration: 0.3 }, 7.1);
+    // Most of the documents drop out, of the train and of the grid, and what is left goes in.
+    say(smaller, fewer, 7.3);
+    tl.to('.cut .face', { opacity: 0.3, duration: 0.5 }, 7.8)
+      .to('.t0', { opacity: 0, duration: 0.2 }, 8.1)
+      .to('.dropped', { opacity: 0, duration: 0.2, stagger: { each: 0.08, from: 'end' } }, 8.2)
+      .to(s, { keep: 0, duration: 1.2, ease: 'power1.inOut' }, 8.2)
+      .to('.cut', { opacity: 0, duration: 0.2 }, 9.2)
+      .to('.t1', { opacity: 1, duration: 0.3 }, 9.2)
+      .to(s, { d: end, duration: 0.8, ease: 'power1.inOut' }, 9.4)
+      .to('.ghost', { opacity: 1, duration: 0.3, stagger: 0.04 }, 10)
+      .to({}, { duration: 0.8 });
+    render();
+    return () => { Object.assign(s, { d: end, keep: 0, ask: 1 }); render(); };
+  });
+</script>

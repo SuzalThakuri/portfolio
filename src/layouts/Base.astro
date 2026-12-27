@@ -1,0 +1,69 @@
+---
+import '../styles/global.css';
+import { experience, person } from '../lib/content';
+
+interface Props { title?: string; tone?: 'light' | 'dark' }
+const name = `${person.name}, ${person.role}`;
+const { title = name, tone = 'light' } = Astro.props;
+const themes = { light: '#e4e8e4', dark: '#0c2b24' }; // --fog and --ink
+
+// Link previews need absolute addresses, so these wait for `site` in astro.config.mjs.
+const url = Astro.site && new URL(Astro.url.pathname, Astro.site).href;
+const image = Astro.site && new URL('/og.png', Astro.site).href;
+
+const org = (e: (typeof experience)[number]) => ({ '@type': 'Organization', name: e.company });
+const jsonLd = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  name: person.name,
+  jobTitle: person.role,
+  description: person.tagline,
+  homeLocation: { '@type': 'Country', name: person.location },
+  worksFor: experience.filter((e) => e.to === 'Now').map(org),
+  alumniOf: experience.filter((e) => e.to !== 'Now').map(org),
+  sameAs: person.links.map((l) => l.href),
+  url: Astro.site?.href,
+}).replaceAll('<', '\\u003c');
+---
+<!doctype html>
+<html lang="en" data-tone={tone}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={person.tagline} />
+    <meta name="theme-color" content={themes[tone]} data-light={themes.light} data-dark={themes.dark} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={person.tagline} />
+    <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
+    {url && <link rel="canonical" href={url} />}
+    {url && <meta property="og:url" content={url} />}
+    {image && <meta property="og:image" content={image} />}
+    {image && <meta property="og:image:width" content="1200" />}
+    {image && <meta property="og:image:height" content="630" />}
+    {image && <meta property="og:image:alt" content={`${name}. A green server with a row of amber tokens in front of it.`} />}
+    <script is:inline type="application/ld+json" set:html={jsonLd} />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <slot />
+    <script>
+      // Page tone follows whichever [data-tone] section crosses the middle of the viewport.
+      const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!;
+      const io = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) {
+            if (!e.isIntersecting) continue;
+            const tone = (e.target as HTMLElement).dataset.tone!;
+            document.documentElement.dataset.tone = tone;
+            theme.content = theme.dataset[tone]!;
+          }
+        },
+        { rootMargin: '-50% 0px -50% 0px' },
+      );
+      document.querySelectorAll('main [data-tone]').forEach((s) => io.observe(s));
+    </script>
+  </body>
+</html>

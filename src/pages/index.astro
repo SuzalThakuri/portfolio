@@ -1,0 +1,33 @@
+---
+import Base from '../layouts/Base.astro';
+import Nav from '../components/Nav.astro';
+import Stage from '../components/Stage.astro';
+import Hero from '../components/sections/Hero.astro';
+import Ask from '../components/sections/Ask.astro';
+import Inside from '../components/sections/Inside.astro';
+import Answer from '../components/sections/Answer.astro';
+import Assistant from '../components/work/Assistant.astro';
+import Railway from '../components/work/Railway.astro';
+import Agent from '../components/work/Agent.astro';
+import Lab from '../components/sections/Lab.astro';
+import Experience from '../components/sections/Experience.astro';
+import Contact from '../components/sections/Contact.astro';
+---
+<Base>
+  <Nav />
+  <Stage />
+  <main id="main">
+    <Hero />
+    <Ask />
+    <Inside />
+    <Answer />
+    <div id="work">
+      <Assistant />
+      <Railway />
+      <Agent />
+    </div>
+    <Lab />
+    <Experience />
+    <Contact />
+  </main>
+</Base>

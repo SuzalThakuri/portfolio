@@ -1,0 +1,165 @@
+---
+import Tag from '../Tag.astro';
+import { demo } from '../../lib/content';
+// Words and punctuation, each keeping the space before it, the way a model emits them.
+const tokens = (text: string) => text.match(/\s?(\w+|[^\w\s])/g)!;
+const slips = demo.documents.map((name, i) => ({ name, source: demo.answer.findIndex((a) => a.source === i) + 1 }));
+---
+<section id="answer" data-tone="light" data-stage>
+  <div class="pin">
+    <h2>Every answer shows its sources</h2>
+    <p class="question">{demo.question} <Tag /></p>
+    <div class="body">
+      <svg class="rails" aria-hidden="true">{demo.answer.map(() => <path pathLength="1" />)}</svg>
+      <div class="sr">{demo.answer.map((a, i) => <Fragment>{a.text} (source {i + 1}: {demo.documents[a.source]})</Fragment>)}</div>
+      <div class="answer" aria-hidden="true">
+        {demo.answer.map((a, i) => (
+          <p style={`--i: ${i}`}><b class="num mark">{i + 1}</b>{tokens(a.text).map((t) => <Fragment>{t.startsWith(' ') && ' '}<span class="token"><i />{t.trim()}</span></Fragment>)}</p>
+        ))}
+      </div>
+      <ul>
+        {slips.map(({ name, source }) => (
+          <li class:list={['slip', { used: source }]}>
+            <span class="paper" />
+            <span class="state">{source > 0 && <b class="num" aria-hidden="true">{source}</b>}{source ? <span class="sr">Source {source}: </span> : 'Not used'}</span>
+            <span class="name">{name}</span>
+            <span class="lines" aria-hidden="true">{Array.from({ length: 6 }, (_, l) => <i>{source > 0 && l === source * 2 - 1 && <b class="cited" />}</i>)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+    <p class="note">A made-up question, answer and documents.</p>
+  </div>
+</section>
+
+<style>
+  .pin {
+    min-height: 100svh; display: flex; flex-direction: column; justify-content: center;
+    padding: calc(var(--nav-h) + 0.5rem) var(--gutter) 2rem;
+  }
+  .pin > * { width: min(100%, 44.5vw); }
+  h2 { font-size: clamp(1.5rem, 2.3vw, 2.5rem); }
+  .question { margin-top: 0.7rem; color: var(--text-soft); }
+  .body { --num: 1.75rem; --step: 2.5rem; position: relative; margin-top: clamp(1.5rem, 5svh, 3.5rem); }
+
+  .answer { isolation: isolate; padding-left: calc(var(--step) * 2); font-size: min(3vw, 5.6svh); font-weight: 520; line-height: 1.16; letter-spacing: -0.02em; }
+  .answer p { max-width: none; text-wrap: balance; }
+  .answer p + p { margin-top: 0.45em; }
+  .token { position: relative; }
+  .token i { position: absolute; z-index: -1; inset: 0.06em -0.1em 0; border-radius: 0.14em; background: var(--amber); opacity: 0; }
+
+  .num {
+    display: grid; place-items: center; width: var(--num); height: var(--num); border-radius: 0.3rem;
+    background: var(--ink); color: var(--cloud); font-size: 0.875rem; font-weight: 640; line-height: 1; letter-spacing: 0;
+  }
+  .mark { position: absolute; left: calc(var(--i) * var(--step)); margin-top: 0.35rem; }
+  .rails { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .rails path { fill: none; stroke: var(--ink); stroke-width: 2; stroke-dasharray: 1; }
+
+  ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: clamp(2.5rem, 8svh, 4.5rem); }
+  .slip { position: relative; display: flex; flex-direction: column; min-height: 11.5rem; padding: 0.875rem; color: var(--slate); font-size: var(--small); line-height: 1.3; }
+  .paper { position: absolute; z-index: -1; inset: 0; background: var(--cloud); opacity: 0.4; clip-path: polygon(0 0, calc(100% - 1.1rem) 0, 100% 1.1rem, 100% 100%, 0 100%); }
+  .used { color: var(--ink); }
+  .used .paper { opacity: 1; }
+  .state { min-height: var(--num); display: flex; align-items: center; }
+  .name { margin: 0.6rem 0 1rem; font-weight: 600; }
+  .lines { display: grid; gap: 0.6rem; margin-top: auto; isolation: isolate; }
+  .lines i { position: relative; height: 3px; background: color-mix(in srgb, var(--slate) 28%, transparent); }
+  .lines i:last-child { width: 60%; }
+  .cited { position: absolute; z-index: -1; inset: -0.35rem 0; background: var(--amber); transform-origin: 0 50%; }
+  .note { margin-top: 1rem; font-size: var(--small); color: var(--text-soft); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  @media (max-width: 767px), (max-height: 560px) {
+    .pin { justify-content: flex-start; padding-bottom: 0; }
+    .body { --num: 1.25rem; --step: 1.625rem; margin-top: 1rem; }
+    .question { margin-top: 0.4rem; font-size: var(--small); }
+    .answer { font-size: clamp(1.0625rem, min(2.9svh, 5.7vw), 1.625rem); }
+    .num { font-size: 0.75rem; }
+    .mark { margin-top: 0.2rem; }
+    ul { gap: 0.5rem; margin-top: 1.75rem; }
+    .slip { min-height: 0; padding: 0.5rem; font-size: 0.8125rem; line-height: 1.2; }
+    .name { margin: 0.3rem 0 0.5rem; }
+    .lines { gap: 0.35rem; }
+    .lines i { height: 2px; }
+    .cited { inset: -0.2rem 0; }
+    .note { margin-top: 0.5rem; font-size: 0.8125rem; }
+  }
+  @media (max-width: 767px) and (max-height: 700px), (max-height: 560px) {
+    h2 { font-size: 1.25rem; }
+    .lines i:nth-child(n + 5) { display: none; }
+  }
+  @media (max-height: 560px) {
+    .pin { padding-top: var(--nav-h); }
+    .pin > * { width: min(100%, 50vw); }
+    .question { margin-top: 0; }
+    .body { margin-top: 0.4rem; }
+    .note { margin-top: 0.25rem; }
+  }
+  @media (max-width: 767px) and (orientation: portrait) {
+    .pin > * { width: 100%; }
+  }
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    #answer { height: 360svh; }
+    .pin { position: sticky; top: 0; height: 100svh; min-height: 0; }
+  }
+</style>
+
+<script>
+  import { gsap, motion } from '../../lib/motion';
+  import { drive, pose, still, sync } from '../../lib/stage-state';
+
+  motion('#answer', ({ root, mobile, reduced }) => {
+    const $ = (s: string, from: Element = root) => gsap.utils.toArray<HTMLElement>(s, from);
+    const [body] = $('.body'), marks = $('.mark'), used = $('.used');
+    const paths = root.querySelectorAll<SVGPathElement>('.rails path');
+
+    // Track lines, with 45 degree points, from each part of the answer down to its slip.
+    const lay = new ResizeObserver(() => marks.forEach((mark, i) => {
+      const slip = used[i]!, half = mark.offsetWidth / 2;
+      const x = mark.offsetLeft + half, end = slip.offsetTop;
+      const run = slip.offsetLeft + slip.querySelector<HTMLElement>('.num')!.offsetLeft + half - x;
+      const bend = Math.min(run / 2, 14), y = end - 10 - 2 * bend;
+      paths[i]!.setAttribute('d', `M${x} ${mark.offsetTop + half * 2}V${y}` + (run > 1 ? `l${bend} ${bend}H${x + run - bend}l${bend} ${bend}` : '') + `V${end}`);
+    }));
+    lay.observe(body!);
+
+    const answer = pose('answer', mobile), own = { ...answer };
+    if (reduced) {
+      still(root, answer, undefined, 'bottom top'); // Assistant covers the canvas next, so follow the page all the way out
+      return () => lay.disconnect();
+    }
+
+    const from = pose('insideEnd', mobile), { focus, ...closed } = answer;
+    const tl = gsap.timeline({
+      defaults: { ease: 'none' },
+      onUpdate: sync,
+      scrollTrigger: { trigger: root, start: 'top bottom', end: 'bottom top', scrub: 0.6 },
+    });
+    // One unit is one viewport of scroll: the first brings the section in, the rest is the pinned scene.
+    tl.fromTo(own, { ...from }, { ...closed, flow: from.flow, duration: 1, ease: 'power1.inOut', immediateRender: false }, 0)
+      // Every layer is solid again before the page turns light.
+      .to(own, { focus, duration: 0.3 }, 0)
+      .fromTo(own, { flow: from.flow }, { flow: 1, duration: 0.35, immediateRender: false }, 0.85)
+      .from('h2', { clipPath: 'inset(0 100% 0 0)', duration: 0.3 }, 0.8)
+      .from('.question', { opacity: 0, duration: 0.15 }, 1)
+      .from('.slip', { clipPath: 'inset(0 0 100% 0)', duration: 0.2, stagger: 0.07 }, 1)
+      .from('.note', { opacity: 0, duration: 0.15 }, 1.25);
+
+    $('.answer p').forEach((part, i) => {
+      const at = 1.3 + i * 0.9, step = 0.6 / $('.token', part).length;
+      tl.from($('.token', part), { opacity: 0, duration: 0.001, stagger: step }, at)
+        .fromTo($('.token i', part), { opacity: 1 }, { opacity: 0, duration: step * 3, stagger: step, immediateRender: false }, at)
+        .from(marks[i]!, { scale: 0, duration: 0.06 }, at + 0.6)
+        .fromTo(paths[i]!, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.15 }, at + 0.64)
+        .from($('.paper', used[i]), { opacity: 0.4, duration: 0.06 }, at + 0.79)
+        .from($('.num', used[i]), { scale: 0, duration: 0.06 }, at + 0.79)
+        .from($('.cited', used[i]), { scaleX: 0, duration: 0.1 }, at + 0.8);
+    });
+    // The server leaves with the page.
+    tl.to(own, { y: answer.y - 1, duration: 1 }, 3.6);
+
+    const release = drive('answer', tl.scrollTrigger!, own);
+    return () => { release(); lay.disconnect(); };
+  });
+</script>

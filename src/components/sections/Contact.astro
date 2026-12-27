@@ -1,0 +1,117 @@
+---
+import { person } from '../../lib/content';
+---
+<section id="contact" data-tone="light" data-stage>
+  <div class="scene">
+    <h2><span>Now</span> <span>ask me.</span></h2>
+    <div class="foot">
+      <div class="who">
+        <p><strong>{person.name}, {person.location}</strong><br />Hiring for an AI-first team? Tell me what you’re building.</p>
+        {person.links.length > 0 && <ul>{person.links.map((l) => <li><a href={l.href}>{l.label}</a></li>)}</ul>}
+      </div>
+      <div class="email">
+        <a href={`mailto:${person.email}`}>{person.email}</a>
+        <button type="button">Copy</button>
+        <span class="status" aria-live="polite"></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .scene {
+    position: relative; height: 100svh; overflow: clip;
+    display: flex; flex-direction: column; justify-content: flex-end; gap: clamp(1.25rem, 4svh, 2.75rem);
+    padding: 0 var(--gutter) clamp(1.5rem, 5svh, 3.25rem);
+  }
+  /* Spans the page like the name in the hero: the page ends the way it began. The divisor is the line's width in em. */
+  h2 {
+    white-space: nowrap; margin-left: -0.075em;
+    font-size: min((100vw - 2 * var(--gutter)) / 7.4, 30svh);
+    font-stretch: 125%; font-weight: 760; line-height: 0.9; letter-spacing: -0.03em;
+  }
+  .foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 1.25rem 2rem; }
+  p { color: var(--text-soft); }
+  strong { font-weight: 640; color: var(--text); }
+  ul { display: flex; flex-wrap: wrap; column-gap: 1.5rem; }
+  li a { display: block; min-width: 44px; line-height: 44px; }
+
+  .email { display: flex; align-items: center; gap: 1.25rem; }
+  .email a { font-size: clamp(1.5rem, 3.2vw, 3.25rem); font-stretch: 88%; font-weight: 520; line-height: 44px; letter-spacing: -0.015em; text-decoration-thickness: 2px; }
+  a:hover { text-decoration-thickness: 4px; }
+
+  /* A keycap, like the tokens in front of the server. */
+  button {
+    flex: none; min-width: 5.75rem; height: 44px;
+    border: 0; border-radius: 0.6rem;
+    background: var(--ink); color: var(--cloud); font-weight: 600;
+    cursor: pointer; transition: scale 0.2s ease;
+  }
+  button:hover { scale: 1.04; }
+  button:active { scale: 0.97; }
+  .status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  @media (max-width: 767px) {
+    .foot { flex-direction: column; align-items: flex-start; }
+    .email { gap: 1rem; }
+    .email a { font-size: min(7.2vw, 2.5rem); }
+  }
+  @media (max-width: 767px) and (orientation: portrait) {
+    h2 { margin-left: -0.05em; font-size: min((100vw - 2 * var(--gutter)) / 4.5, 20svh); }
+    h2 span { display: block; }
+  }
+  @media (scripting: none) { button { display: none; } }
+  @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    #contact { height: 230vh; scroll-margin-top: -230vh; } /* links land on the finished scene, not mid-assembly */
+    .scene { position: sticky; top: 0; }
+  }
+</style>
+
+<script>
+  import { gsap, motion } from '../../lib/motion';
+  import { drive, pose, still, sync } from '../../lib/stage-state';
+
+  motion('#contact', ({ root, mobile, reduced }) => {
+    if (reduced) return still(root, pose('contact', mobile), 'top bottom');
+
+    // The server arrives with every lamp lit. As it settles they go out, and the line opens to full width.
+    const below = (vh: number) => () => (innerHeight * vh) / 100;
+    const settled = pose('contact', mobile), own = { ...pose('contactStart', mobile), load: 1 };
+    const tl = gsap.timeline({
+      defaults: { ease: 'power2.out' },
+      onUpdate: sync,
+      scrollTrigger: { trigger: root, start: 'top bottom', end: 'bottom bottom', scrub: 0.6, invalidateOnRefresh: true },
+    });
+    // The server waits below the screen until Experience's edge has moved up, so that edge never cuts across it.
+    tl.fromTo(own, { ...own }, { ...settled, load: 1, ease: 'none', duration: 0.48, immediateRender: false }, 0.2)
+      .to(own, { load: settled.load, ease: 'none', duration: 0.35 }, 0.62)
+      .fromTo('h2', { y: below(60) }, { y: 0, duration: 0.38 }, 0.5)
+      .fromTo('h2', { fontStretch: '62%' }, { fontStretch: '125%', duration: 0.42 }, 0.54)
+      .fromTo('.foot', { y: below(40) }, { y: 0, duration: 0.36 }, 0.58);
+
+    const onFocus = (e: FocusEvent) => {
+      if ((e.target as Element).matches(':focus-visible')) root.scrollIntoView();
+    };
+    root.addEventListener('focusin', onFocus);
+    const release = drive('contact', tl.scrollTrigger!, own);
+    return () => { release(); root.removeEventListener('focusin', onFocus); };
+  });
+
+  const email = document.querySelector<HTMLAnchorElement>('#contact .email a')!;
+  const button = document.querySelector<HTMLButtonElement>('#contact button')!;
+  const status = document.querySelector<HTMLElement>('#contact .status')!;
+  let timer = 0;
+  button.addEventListener('click', async () => {
+    let said = 'Copied';
+    try {
+      await navigator.clipboard.writeText(email.textContent!);
+    } catch {
+      getSelection()?.selectAllChildren(email); // no clipboard access: leave it selected, ready to copy by hand
+      said = 'Selected';
+    }
+    button.textContent = status.textContent = said;
+    clearTimeout(timer);
+    timer = window.setTimeout(() => { button.textContent = 'Copy'; status.textContent = ''; }, 2000);
+  });
+</script>

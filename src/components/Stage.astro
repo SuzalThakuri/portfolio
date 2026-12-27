@@ -1,0 +1,36 @@
+<div class="stage" aria-hidden="true"></div>
+
+<style>
+  .stage { position: fixed; inset: 0 0 auto; height: 100vh; z-index: 0; pointer-events: none; opacity: 0; transition: opacity 0.9s ease; }
+  .stage[data-ready] { opacity: 1; }
+  .stage :global(canvas) { width: 100%; height: 100%; }
+  @media (prefers-reduced-motion: reduce) { .stage { transition: none; } }
+</style>
+
+<script>
+  const host = document.querySelector<HTMLElement>('.stage')!;
+  const onScreen = new Set<Element>();
+  let setActive: ((on: boolean) => void) | undefined;
+  let loading = false;
+
+  // Three.js is only fetched once a stage section is near, and never before the text has painted.
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) onScreen[e.isIntersecting ? 'add' : 'delete'](e.target);
+    setActive?.(onScreen.size > 0);
+    if (loading || !onScreen.size) return;
+    loading = true;
+    requestAnimationFrame(() => setTimeout(async () => {
+      try {
+        const { mountStage } = await import('../lib/stage');
+        // Building the server blocks the page for a moment, so let the name finish opening first.
+        await Promise.allSettled(document.getAnimations().map((a) => a.finished));
+        setActive = await mountStage(host);
+        setActive(onScreen.size > 0);
+      } catch (e) {
+        console.warn('3D stage unavailable, continuing without it.', e);
+        host.remove();
+      }
+    }));
+  });
+  document.querySelectorAll('[data-stage]').forEach((s) => io.observe(s));
+</script>

@@ -1,0 +1,110 @@
+---
+import { experience } from '../../lib/content';
+
+const year = (y: string) => Number(y) || new Date().getFullYear();
+// A stop's stretch of track lasts until the next stop, or until its own end.
+const stops = experience.map((stop, i) => ({
+  ...stop,
+  words: stop.company.split(' '),
+  years: Math.max(1, year(experience[i + 1]?.from ?? stop.to) - year(stop.from)),
+}));
+const longest = Math.max(...stops.flatMap((s) => s.words.map((w) => w.length)));
+---
+
+<section id="experience" data-tone="light" style={`--longest:${longest}`}>
+  <h2>Study and work</h2>
+  <ol>
+    {stops.map((stop, i) => (
+      <li style={`--years:${stop.years}`}>
+        <h3>{stop.words.map((word) => <><span>{word}</span>{' '}</>)}</h3>
+        <div class="what">
+          <p class="title">{stop.title}<br /><span class="dates">{stop.from} to {stop.to.toLowerCase()}</span></p>
+          <p>{stop.body}</p>
+        </div>
+        <div class="rail" aria-hidden="true">
+          {Array.from({ length: stop.years - 1 }, (_, k) => <span class="tick" style={`--k:${k + 1}`}>{year(stop.from) + k + 1}</span>)}
+          <span class="station">{stop.from}</span>
+          {i === stops.length - 1 && <><span class="now">{stop.to}</span><div class="run"></div></>}
+        </div>
+      </li>
+    ))}
+  </ol>
+</section>
+
+<style>
+  section {
+    --labels: 5.5rem; /* room for the years, left of the track */
+    --rail: calc(var(--labels) + 5rem);
+    --track: 10px;
+    --pale: color-mix(in srgb, var(--slate) 30%, var(--fog));
+    /* The longest word, at full width, spans the column. */
+    --name: min((100vw - 2 * var(--gutter) - var(--rail)) / var(--longest) / 0.64, 24svh);
+    --mid: calc(var(--name) * 0.46); /* stations sit level with the first line of the name */
+    --year: calc(var(--name) * 0.6 + 3.25rem);
+    position: relative;
+    padding: var(--section) var(--gutter) 0;
+    background: var(--fog);
+    /* Fixed colours: the page tone may still be dark while this enters. */
+    color: var(--ink);
+  }
+  ol { position: relative; margin-top: clamp(3.5rem, 10vh, 7rem); overflow-y: clip; }
+  li { position: relative; padding-left: var(--rail); }
+  li:not(:last-child) { min-height: calc(var(--years) * var(--year)); padding-bottom: 3rem; }
+  li:last-child { min-height: calc(var(--mid) + var(--years) * var(--year)); padding-bottom: clamp(2rem, 6vh, 4rem); }
+
+  h3 { font-size: var(--name); font-stretch: 125%; line-height: 0.92; letter-spacing: -0.03em; margin-left: -0.065em; white-space: nowrap; contain: layout; }
+  h3 span { display: block; width: max-content; }
+  .what { display: grid; grid-template-columns: 2fr 3fr; gap: 0.75rem 2rem; margin-top: clamp(1.25rem, 3vh, 2rem); font-size: var(--lead); line-height: 1.4; }
+  .title { font-weight: 680; }
+  .dates { font-weight: 420; color: var(--slate); }
+
+  .rail { position: absolute; top: var(--mid); left: var(--labels); width: var(--track); height: 100%; background: var(--pale); font-size: var(--small); line-height: 1; font-variant-numeric: tabular-nums; }
+  .tick, .station { position: absolute; z-index: 1; right: 100%; translate: 0 -50%; }
+  .tick { top: calc(var(--k) / var(--years) * 100%); padding-right: 1.75rem; color: var(--slate); }
+  .tick::after { content: ''; position: absolute; right: 6px; top: calc(50% - 1px); width: 1rem; height: 2px; background: var(--slate); }
+  .station { top: 0; padding-right: 1.75rem; font-weight: 680; }
+  .station::before, .station::after { content: ''; position: absolute; left: calc(100% + var(--track) / 2); top: 50%; width: 2.125rem; height: 2.125rem; translate: -50% -50%; border-radius: 50%; }
+  .station::before { background: var(--fog); border: 5px solid var(--ink); }
+  .station::after { width: 0.875rem; height: 0.875rem; background: var(--ink); scale: var(--reached, 1); }
+
+  .now { position: absolute; right: 100%; top: calc(var(--years) * var(--year) - 1rem); translate: 0 -50%; padding-right: 1.75rem; font-weight: 680; }
+
+  /* One long run of ink, hung from today. The list clips it, and a fog block hides it above the first station. */
+  .run { position: absolute; top: calc(var(--years) * var(--year)); width: 100%; }
+  .run::before { content: ''; position: absolute; bottom: 0; width: 100%; height: 400rem; background: var(--ink); }
+  .run::after { content: ''; position: absolute; bottom: 0; left: -4px; right: -4px; height: 2rem; border-radius: 3px; background: var(--amber); }
+  ol::before { content: ''; position: absolute; z-index: 1; left: 0; top: 0; width: calc(var(--labels) + 2rem); height: var(--mid); background: var(--fog); }
+
+  @media (max-width: 767px) {
+    section { --labels: 0.75rem; --rail: 3rem; --track: 8px; --year: calc(var(--name) * 0.6 + 4rem); }
+    .station, .tick, .now { font-size: 0; }
+    .tick::after { right: calc(-0.75rem - var(--track)); width: 0.6rem; }
+    .station::before { width: 1.75rem; height: 1.75rem; border-width: 4px; }
+    .station::after { width: 0.7rem; height: 0.7rem; }
+    .what { grid-template-columns: 1fr; }
+  }
+</style>
+
+<script>
+  import { gsap, motion } from '../../lib/motion';
+
+  motion('#experience', ({ root, reduced }) => {
+    if (reduced) return;
+    const list = root.querySelector('ol')!, run = root.querySelector<HTMLElement>('.run')!;
+    const first = root.querySelector('.rail')!;
+    // Layout distance from the first station to today. The list never moves, so the run's own offset is safe to add.
+    const length = () => run.closest('.rail')!.getBoundingClientRect().top - first.getBoundingClientRect().top + run.offsetTop;
+
+    // The page moves and the head of the line stays at 72% of the screen, so scrolling is time.
+    gsap.timeline({
+      defaults: { ease: 'none' },
+      scrollTrigger: { trigger: first, start: 'top 72%', end: () => `+=${length()}`, scrub: 0.6, invalidateOnRefresh: true },
+    })
+      .fromTo(run, { y: () => -length() }, { y: 0, duration: 1 })
+      .fromTo('.now', { opacity: 0 }, { opacity: 1, duration: 0.06 }, 0.94);
+    gsap.utils.toArray<HTMLElement>('.station', list).forEach((el) =>
+      gsap.fromTo(el, { '--reached': 0 }, { '--reached': 1, ease: 'none', scrollTrigger: { trigger: el, start: 'center 72%', end: '+=40', scrub: 0.6 } }));
+    gsap.utils.toArray<HTMLElement>('h3 span', list).forEach((word) =>
+      gsap.fromTo(word, { fontStretch: '62%' }, { fontStretch: '125%', ease: 'sine.inOut', scrollTrigger: { trigger: word, start: 'top 95%', end: 'top 50%', scrub: 0.6 } }));
+  });
+</script>

@@ -1,0 +1,121 @@
+---
+import font from '@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2?url';
+import { experience, person } from '../../lib/content';
+const words = person.name.split(' ');
+const longest = Math.max(...words.map((w) => w.length));
+---
+<link rel="preload" href={font} as="font" type="font/woff2" crossorigin />
+<section id="hero" data-tone="light" data-stage style={`--line: ${person.name.length}; --word: ${longest}`}>
+  <div class="pin">
+    <h1 aria-label={person.name}>
+      {words.map((w) => <span class="word" aria-hidden="true">{[...w].map((c) => <span class="letter" data-c={c}><span>{c}</span></span>)}</span>).flatMap((w) => [w, ' '])}
+    </h1>
+    <div class="foot">
+      <p><strong>{person.role} at {experience.at(-1)!.company}</strong>{person.tagline}</p>
+      <div class="links">
+        <a class="button" href="#work">See the work</a>
+        <a href={`mailto:${person.email}`}>{person.email}</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .pin {
+    position: relative; height: 100svh; overflow: clip;
+    display: flex; flex-direction: column; justify-content: flex-end; gap: clamp(1.5rem, 4svh, 2.75rem);
+    padding: 0 var(--gutter) clamp(1.5rem, 5svh, 3.25rem);
+  }
+  /* Sized from the name's length so it spans the page at full width, whatever the name is. */
+  h1 {
+    display: flex; justify-content: space-between; white-space: nowrap;
+    font-size: min((100vw - 2 * var(--gutter)) / var(--line) / 0.58, 30svh);
+    font-stretch: 125%; font-weight: 760; line-height: 0.9; letter-spacing: -0.03em;
+  }
+  .word { display: block; }
+  /* The hidden wide copy holds each letter's final cell, so opening the visible one shifts nothing. */
+  .letter { display: inline-grid; justify-items: start; }
+  .letter::before { content: attr(data-c); visibility: hidden; }
+  .letter::before, .letter span { grid-area: 1 / 1; }
+  .letter span { animation: open 1.4s cubic-bezier(0.6, 0, 0.1, 1) 0.15s backwards; }
+  @keyframes open { from { font-stretch: 62%; } }
+
+  .foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 2rem; }
+  p { max-width: 34em; font-size: clamp(1.0625rem, 1.4vw, 1.5rem); line-height: 1.4; color: var(--text-soft); }
+  strong { display: block; margin-bottom: 0.25em; font-size: 1.3em; font-stretch: 112%; font-weight: 680; line-height: 1.2; letter-spacing: -0.015em; color: var(--text); }
+  .links { flex: none; display: flex; flex-direction: row-reverse; align-items: center; gap: 0.5rem 1.5rem; }
+  .links a { min-height: 44px; display: flex; align-items: center; }
+  .button {
+    padding: 0.8rem 1.35rem; border-radius: 0.8rem;
+    background: var(--ink); color: var(--cloud); font-weight: 600; text-decoration: none;
+    transition: scale 0.2s ease;
+  }
+  .button:hover { scale: 1.04; }
+  .button:active { scale: 0.97; }
+
+  @media (max-width: 767px) {
+    h1 { display: block; font-size: min((100vw - 2 * var(--gutter)) / var(--word) / 0.53, 20svh); font-stretch: 100%; }
+    .foot { flex-direction: column; align-items: flex-start; gap: 1.25rem; }
+    .links { flex-flow: row wrap; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .letter span { animation: none; }
+    .button { transition: none; }
+  }
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    #hero { height: 150svh; }
+    .pin { position: sticky; top: 0; }
+  }
+</style>
+
+<script>
+  import { gsap, motion } from '../../lib/motion';
+  import { drive, pose, span, still, sync } from '../../lib/stage-state';
+
+  motion('#hero', ({ root, mobile, reduced }) => {
+    const h1 = root.querySelector('h1')!, server = document.querySelector<HTMLElement>('.stage');
+    const hero = { ...pose('hero', mobile), load: 1 };
+    if (!mobile && innerHeight > innerWidth) hero.scale = 0.84; // upright tablet: fill the width, not a corner of it
+    const full = hero.scale;
+    // The name stands slightly over the server's lower edge, whatever the window's shape.
+    const place = () => {
+      if (hero.x > 0.1) return; // turned phone: the server is beside the name
+      const width = span(innerWidth, innerHeight), base = h1.offsetTop + 0.22 * parseFloat(getComputedStyle(h1).fontSize);
+      hero.scale = Math.min(full, (base - 56) / (0.5 * width)); // in this pose it is half as tall as wide, and clears the nav
+      const bottom = 0.284 * hero.scale * width; // measured from its centre
+      hero.y = (base - bottom) / innerHeight - 0.5;
+    };
+    place();
+    if (reduced) return still(root, hero);
+
+    // The lamps come on as the server fades in.
+    const own = { ...hero, load: server?.hasAttribute('data-ready') ? 1 : 0 };
+    const wake = gsap.to(own, { load: 1, duration: 1.8, ease: 'power1.inOut', onUpdate: sync, paused: true });
+    const play = () => void wake.play();
+    server?.addEventListener('transitionstart', play, { once: true });
+
+    // The name parts in the middle and the server comes through, turning to face the viewer.
+    const words = gsap.utils.toArray<HTMLElement>('.word');
+    const leave = (_: number, el: HTMLElement) => {
+      const word = el.parentElement!;
+      const first = words.indexOf(word) < words.length / 2;
+      const outward = el.offsetLeft - word.offsetLeft - (first ? word.offsetWidth : 0);
+      return (first ? -innerWidth : innerWidth) + outward * 1.6;
+    };
+
+    const tl = gsap.timeline({
+      defaults: { ease: 'none' },
+      onUpdate: () => { wake.kill(); sync(); },
+      scrollTrigger: {
+        trigger: root, start: 'top top', end: 'bottom bottom', scrub: 0.6, invalidateOnRefresh: true,
+        onRefresh: (self) => { place(); if (!self.progress) Object.assign(own, { y: hero.y, scale: hero.scale }); },
+      },
+    })
+      .fromTo(own, { ...hero, y: () => hero.y, scale: () => hero.scale }, { ...pose('ask', mobile), duration: 1, ease: 'sine.inOut', immediateRender: false }, 0)
+      .to('.letter', { x: leave, duration: 0.7, ease: 'power1.in' }, 0)
+      .to('.foot', { autoAlpha: 0, duration: 0.2 }, 0.05);
+
+    const release = drive('hero', tl.scrollTrigger!, own);
+    return () => { release(); server?.removeEventListener('transitionstart', play); };
+  });
+</script>

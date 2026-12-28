@@ -14,6 +14,7 @@ const longest = Math.max(...words.map((w) => w.length));
       <p><strong>{person.role} at {experience.at(-1)!.company}</strong>{person.tagline}</p>
       <div class="links">
         <a class="button" href="#work">See the work</a>
+        <a class="second" href="#cluster">Open a second window</a>
         <a href={`mailto:${person.email}`}>{person.email}</a>
       </div>
     </div>
@@ -45,6 +46,8 @@ const longest = Math.max(...words.map((w) => w.length));
   strong { display: block; margin-bottom: 0.25em; font-size: 1.3em; font-stretch: 112%; font-weight: 680; line-height: 1.2; letter-spacing: -0.015em; color: var(--text); }
   .links { flex: none; display: flex; flex-direction: row-reverse; align-items: center; gap: 0.5rem 1.5rem; }
   .links a { min-height: 44px; display: flex; align-items: center; }
+  .links .second { display: none; }
+  @media (scripting: enabled) and (pointer: fine) and (min-width: 1100px) { .links .second { display: flex; } }
   .button {
     padding: 0.8rem 1.35rem; border-radius: 0.8rem;
     background: var(--ink); color: var(--cloud); font-weight: 600; text-decoration: none;

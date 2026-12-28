@@ -27,6 +27,8 @@ const desktop = {
   insideOpen: { ...base, x: 0.21, rx: 0.42, ry: -0.7, scale: 0.33, explode: 1, flow: 0.12 },
   insideEnd: { ...base, x: 0.21, rx: 0.42, ry: -1, scale: 0.33, explode: 1, focus: 3, flow: 0.8, load: 1 },
   answer: { ...base, x: 0.22, y: 0, rx: 0.36, ry: -0.5, scale: 0.34, focus: 4, flow: 1, load: 0.4 },
+  clusterStart: { ...base, x: -0.2, y: 0.9, rx: 0.5, ry: -0.6, scale: 0.28, flow: 0.12, load: 0 },
+  cluster: { ...base, x: -0.2, y: 0.2, rx: 0.34, ry: 0.45, scale: 0.31, flow: 0.12, load: 0 },
   contactStart: { ...base, y: 0.9, rx: 0.6, ry: -0.9, scale: 0.3, flow: 1 },
   contact: { ...base, y: -0.18, rx: 0.28, ry: 0, scale: 0.4, flow: 1, load: 0.3 },
 } satisfies Record<string, Pose>;
@@ -40,6 +42,8 @@ const mobile: Record<PoseName, Partial<Pose>> = {
   insideOpen: { x: 0, y: 0.18, scale: 0.55 },
   insideEnd: { x: 0, y: 0.18, scale: 0.55 },
   answer: { x: 0, y: 0.28, scale: 0.62 },
+  clusterStart: { x: 0, scale: 0.6 },
+  cluster: { x: 0, y: 0.19, scale: 0.6 },
   contactStart: { scale: 0.6 },
   contact: { y: -0.22, scale: 0.76 },
 };
@@ -49,6 +53,8 @@ export function pose(name: PoseName, isMobile: boolean): Pose {
   // Small and landscape (a turned phone, a zoomed window): beside the text, because there is no room below it.
   if (isMobile && innerWidth > innerHeight && !name.startsWith('contact')) p.x = 0.28;
   if (name === 'ask' && !isMobile && innerWidth > innerHeight && innerHeight <= 500) Object.assign(p, { x: 0.28, y: 0.04, scale: 0.34 });
+  // A short window, as when two are stacked: no room under the button.
+  if (name.startsWith('cluster') && !isMobile && innerHeight <= 560) Object.assign(p, { x: 0.24 }, name === 'cluster' && { y: 0.08 });
   return p;
 }
 
@@ -73,7 +79,7 @@ export function project(p: Pose, x: number, y: number, z: number, w = innerWidth
 
 export const stage: Pose = { ...desktop.hero };
 
-const order = ['hero', 'ask', 'inside', 'answer', 'contact'] as const;
+const order = ['hero', 'ask', 'inside', 'answer', 'cluster', 'contact'] as const;
 const drivers = new Map<string, { scroll: ScrollTrigger; own: Pose }>();
 
 /** Copies the pose of the last section scrolled into. Late scrubs from sections left behind cannot touch the stage. */

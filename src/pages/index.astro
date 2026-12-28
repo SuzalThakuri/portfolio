@@ -2,6 +2,8 @@
 import Base from '../layouts/Base.astro';
 import Nav from '../components/Nav.astro';
 import Stage from '../components/Stage.astro';
+import Typing from '../components/Typing.astro';
+import Tab from '../components/Tab.astro';
 import Hero from '../components/sections/Hero.astro';
 import Ask from '../components/sections/Ask.astro';
 import Inside from '../components/sections/Inside.astro';
@@ -10,12 +12,15 @@ import Assistant from '../components/work/Assistant.astro';
 import Railway from '../components/work/Railway.astro';
 import Agent from '../components/work/Agent.astro';
 import Lab from '../components/sections/Lab.astro';
+import Cluster from '../components/sections/Cluster.astro';
 import Experience from '../components/sections/Experience.astro';
 import Contact from '../components/sections/Contact.astro';
 ---
 <Base>
   <Nav />
   <Stage />
+  <Typing />
+  <Tab />
   <main id="main">
     <Hero />
     <Ask />
@@ -27,6 +32,7 @@ import Contact from '../components/sections/Contact.astro';
       <Agent />
     </div>
     <Lab />
+    <Cluster />
     <Experience />
     <Contact />
   </main>

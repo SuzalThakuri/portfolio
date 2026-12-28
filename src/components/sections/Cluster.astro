@@ -1,0 +1,357 @@
+---
+// The picture shown where the real thing cannot run: two windows, two servers, and the track between them.
+const windows = [{ x: 2, y: 2 }, { x: 148, y: 188 }];
+const lanes = ['M107 92Q239 142 253 278', 'M253 278Q121 228 107 92'];
+---
+<section id="cluster" data-tone="light" data-stage>
+  <div class="scene">
+    <div class="plan" data-taken aria-hidden="true">
+      <svg><path /></svg>
+      <div class="berth"><span>Room for one more machine</span></div>
+    </div>
+    <canvas class="wire" aria-hidden="true"></canvas>
+
+    <div class="copy">
+      <h2>The work can leave this window.</h2>
+      <div class="lines">
+        <p data-line="alone"><span class="words">This server is almost full. Open a second window and it becomes a second machine that takes a share of the work.</span></p>
+        <p data-line="linked"><span class="words">Drag the new window around. Type something in it. Then close it, and its work comes home.</span></p>
+        <p data-line="full"><span class="words">Four machines are already running. This page joins when one of them closes.</span></p>
+        <p data-line="touch" class="on">A second window becomes a second machine, and questions fly across the screen between the two. <span class="try">Open this on a computer to try it.</span></p>
+      </div>
+      <div class="act">
+        <button type="button" data-add>Add a machine</button>
+        <p class="blocked" role="status"><span hidden>No new window? Your browser may have blocked it. <a href="/machine" target="_blank" rel="noopener">Open it as a tab</a> and drag that tab out.</span></p>
+      </div>
+    </div>
+
+    <svg class="picture" viewBox="0 0 360 340" aria-hidden="true">
+      {windows.map(({ x, y }) => (
+        <g transform={`translate(${x} ${y})`}>
+          <rect class="frame" width="210" height="150" rx="9" />
+          <path class="bar" d="M0 22V9a9 9 0 0 1 9-9h192a9 9 0 0 1 9 9v13z" />
+        </g>
+      ))}
+      {lanes.map((d) => <path class="lane" d={d} />)}
+      {lanes.map((d, l) => [0, 1, 2, 3, 4].map((i) => (
+        <rect class="token" x="-6" y="-6" width="12" height="12" rx="3" style={`offset-path: path('${d}'); offset-distance: ${30 + i * 9}%; --d: ${i * 0.16 + l * 1.7}s`} />
+      )))}
+      {windows.map(({ x, y }) => (
+        <g transform={`translate(${x + 35} ${y + 70})`}>
+          <rect class="case" width="140" height="42" rx="5" />
+          {Array.from({ length: 24 }, (_, i) => <rect class:list={['lamp', { lit: i % 12 < 7 }]} x={9 + (i % 12) * 10.4} y={9 + Math.floor(i / 12) * 14} width="7.5" height="10" rx="1.5" />)}
+        </g>
+      ))}
+    </svg>
+
+    <div class="foot">
+      <p class="note"><span class="words">The questions are simulated. The connection between the windows is real, and nothing leaves your browser.</span></p>
+      <details>
+        <summary><span class="words">How this works</span></summary>
+        <p><span class="words">The windows tell each other where they are through the browser, work out the same flight from the same clock, and each draws only its own part of it. Each holds a lock that the browser releases when it closes: that is how the others know to take its work back.</span></p>
+      </details>
+    </div>
+    <p class="said" role="status"></p>
+  </div>
+</section>
+
+<style>
+  .scene {
+    position: relative; min-height: 100svh;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 1.75rem;
+    padding: calc(var(--nav-h) + 2.5svh) var(--gutter) clamp(1.25rem, 4svh, 2.5rem);
+  }
+  .copy { position: relative; width: fit-content; }
+  h2 { max-width: 9.6em; font-size: min(var(--title), 11svh); }
+  .lines { display: grid; margin-top: clamp(1rem, 2.6svh, 1.75rem); font-size: var(--lead); line-height: 1.4; color: var(--text-soft); }
+  .lines p { grid-area: 1 / 1; width: fit-content; max-width: 30em; text-wrap: balance; visibility: hidden; }
+  .lines .on { visibility: visible; }
+  .act, .plan, .wire { display: none; }
+  .foot { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 2rem; font-size: var(--small); line-height: 1.4; color: var(--text-soft); }
+  .note { max-width: 27em; text-wrap: balance; } /* ends well before the empty place */
+  details p { max-width: 58em; }
+  .foot:has([open]) .note { display: none; } /* below the server there is room for one of them */
+  details[open] { flex-basis: 100%; }
+  summary { width: fit-content; padding-block: 0.75rem; font-weight: 600; color: var(--text); cursor: pointer; }
+  /* Track runs under the words, never through them. */
+  .words { padding: 0.16em 0.3em; margin-inline: -0.3em; background: var(--page); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  @media (scripting: none), (pointer: fine) { .try { display: none; } }
+  .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  .picture { flex: 1 1 0; min-height: 12rem; width: 100%; overflow: visible; }
+  .frame { fill: var(--cloud); stroke: var(--ink); stroke-width: 2.5; }
+  .bar { fill: var(--ink); }
+  .lane { fill: none; stroke: color-mix(in srgb, var(--slate) 45%, var(--fog)); stroke-width: 3; }
+  .case { fill: var(--enamel); }
+  .lamp { fill: var(--ink); }
+  .lit, .token { fill: var(--amber); }
+  .token { stroke: var(--ink); stroke-width: 2.5; }
+
+  #cluster:not([data-can]) .scene { background: var(--page); } /* the 3D server stays behind it */
+
+  /* A computer: the real thing. */
+  [data-can] :is(.picture, [data-line='touch']) { display: none; }
+  [data-can] .act { display: flex; }
+  [data-can] :is(.plan, .wire) { display: block; }
+  .scene { clip-path: inset(0); } /* also crops the fixed layers below, which overflow would not */
+  .plan, .wire { position: fixed; inset: 0; width: 100%; height: 100%; }
+  .wire { z-index: 1; pointer-events: none; } /* letters pass in front of the words */
+  .plan svg { position: absolute; width: 100%; height: 100%; }
+  .plan path { fill: none; stroke: color-mix(in srgb, var(--slate) 50%, var(--fog)); stroke-width: 3; stroke-dasharray: 2 10; stroke-linecap: round; }
+  .berth {
+    position: absolute; left: 0; top: 0; display: grid; place-items: center; padding: 1rem;
+    border: 3px dashed color-mix(in srgb, var(--slate) 50%, var(--fog)); border-radius: 0.8rem;
+    font-weight: 600; color: var(--text-soft); text-align: center; cursor: pointer;
+  }
+  .berth:hover { border-color: var(--ink); color: var(--ink); }
+  .plan { opacity: var(--out, 1); transition: opacity 0.6s ease, visibility 0.6s; }
+  .plan[data-taken] { visibility: hidden; opacity: 0; transition: none; }
+
+  .act { align-items: center; gap: 0.75rem 1.5rem; margin-top: clamp(1.25rem, 3.2svh, 2.25rem); }
+  button {
+    flex: none; padding: 0.95rem 1.7rem; border: 0; border-radius: 0.9rem;
+    background: var(--ink); color: var(--cloud); font-size: var(--lead); font-weight: 600; line-height: 1.3;
+    cursor: pointer; transition: scale 0.2s ease;
+  }
+  button:hover { scale: 1.04; }
+  button:active { scale: 0.97; }
+  button[aria-disabled='true'] { background: var(--slate); cursor: default; scale: none; }
+  .blocked { max-width: 25em; font-size: var(--small); line-height: 1.4; }
+
+  @media (max-width: 767px) {
+    h2 { font-size: min(10.5vw, 3.5rem, 8svh); }
+    [data-can] .act { flex-direction: column; align-items: flex-start; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #cluster:not([data-can]) .scene { display: grid; grid-template: 1fr auto / 1fr 1fr; }
+    #cluster:not([data-can]) .picture { grid-area: 1 / 2 / 3; height: 78svh; }
+    h2 { font-size: min(var(--title), 12svh); }
+  }
+  @media (prefers-reduced-motion: reduce) { button, .plan { transition: none; } }
+  @media (prefers-reduced-motion: no-preference) {
+    .token { animation: cross 3.4s cubic-bezier(0.4, 0.1, 0.6, 0.9) var(--d) infinite backwards; }
+    @keyframes cross { from { offset-distance: 0%; } 60%, to { offset-distance: 100%; } }
+    #cluster[data-can] { height: 260svh; scroll-margin-top: -80svh; } /* links land on the finished scene */
+    [data-can] .scene { position: sticky; top: 0; height: 100svh; }
+  }
+</style>
+
+<script>
+  import { able as canCluster, join, LANE, lane, now, type Box, type Machine } from '../../lib/cluster';
+  import { gsap, motion, onTabIn } from '../../lib/motion';
+  import { drive, pose, project, span, stage, still, sync } from '../../lib/stage-state';
+  import { mountWire } from '../../lib/wire';
+
+  const section = document.querySelector<HTMLElement>('#cluster')!;
+  const $ = <T extends Element = HTMLElement>(s: string) => section.querySelector<T>(s)!;
+  const [button, plan, berth, path, copy, said, blocked] = [$('[data-add]'), $('.plan'), $('.berth'), $('.plan path'), $('.copy'), $('.said'), $('.blocked span')];
+  const canvas = $<HTMLCanvasElement>('.wire');
+  const lines = section.querySelectorAll<HTMLElement>('[data-line]');
+  const names = ['', 'One machine is', 'Two machines are', 'Three machines are', 'Four machines are'];
+  const say = (line: string) => lines.forEach((p) => p.classList.toggle('on', p.dataset.line === line));
+
+  // Phones and tablets have no second window to open.
+  const able = matchMedia('(pointer: fine)').matches && canCluster();
+  if (able) { section.dataset.can = ''; say('alone'); }
+
+  const TOOLBAR = 64;
+  const hit = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+  /** The windows opened from here. */
+  const opened: Window[] = [];
+  /** A click brings this window to the front, over any machine lying on it: bring those back. */
+  const raise = (e: MouseEvent) => {
+    if (!e.detail) return; // pressed with the keyboard: nothing was buried
+    for (const w of opened) {
+      if (!w.closed && !w.menubar.visible && hit({ x: screenX, y: screenY, w: outerWidth, h: outerHeight }, { x: w.screenX, y: w.screenY, w: w.outerWidth, h: w.outerHeight })) w.focus();
+    }
+  };
+
+  // After this page reloads, its machines hand themselves back.
+  addEventListener('message', ({ origin, data, source }) => {
+    if (origin === location.origin && data === 'machine' && !opened.includes(source as Window)) opened.push(source as Window);
+  });
+
+  /** How far through the section the reader is. Heights here follow the window's, so a resize would throw them out of it. */
+  let progress: number | undefined;
+  const hold = () => {
+    if (progress !== undefined) scrollTo({ top: section.offsetTop + progress * section.offsetHeight, behavior: 'instant' });
+  };
+  if (able) addEventListener('resize', hold);
+
+  const within = (p: { x: number; y: number }, b: Box) => p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h;
+  const steps = Array.from({ length: 81 }, (_, i) => i / 80);
+
+  /** Where on the screen the next window goes: beside this one if there is room, or else over whatever matters least. */
+  function room({ view, frame, port, size }: Machine, others: Machine[]): Box {
+    const { availLeft = 0, availTop = 0, availWidth: W, availHeight: H } = screen as Screen & { availLeft?: number; availTop?: number };
+    const w = Math.round(Math.min(Math.max(W * 0.34, 380), 620)), h = Math.round(Math.min(Math.max(H * 0.4, 300), 520)) + TOOLBAR;
+    const z = view.w / innerWidth, r = copy.getBoundingClientRect();
+    const words = { x: view.x + r.x * z, y: view.y + r.y * z, w: r.width * z, h: r.height * z };
+    const keep = [...others.map((m) => m.frame), { x: port.x - size * 0.6, y: port.y - size * 0.35, w: size * 1.2, h: size * 0.7 }, words];
+    const right = availLeft + W - w - 16, bottom = availTop + H - h - 16;
+    const xs = [Math.min(frame.x + frame.w + 72, right), Math.max(frame.x - w - 72, availLeft + 16), (availLeft + 16 + right) / 2];
+    const ys = [Math.max(availTop + 16, Math.min(port.y - h / 2, bottom)), bottom, availTop + 16];
+    const crossed = (b: Box) => {
+      const to = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+      return steps.filter((s) => within(lane(port, to, LANE, s), words) || within(lane(to, port, LANE, s), words)).length;
+    };
+    const cost = (b: Box) => hit(b, frame) + 4 * keep.reduce((sum, k) => sum + hit(b, k), 0) + 2e4 * crossed(b);
+    return xs.flatMap((x) => ys.map((y) => ({ x: Math.round(x), y: Math.round(y), w, h }))).reduce((a, b) => (cost(b) < cost(a) ? b : a));
+  }
+
+  if (able) motion('#cluster', ({ root, mobile, reduced }) => {
+    const settled = pose('cluster', mobile), base = reduced ? { ...settled } : pose('clusterStart', mobile), own = { ...base };
+    const turn = { rx: 0, ry: 0 }, drawn = { track: 1, berth: 1 };
+    let cluster: ReturnType<typeof join>, wire: ReturnType<typeof mountWire> | undefined;
+    let raf = 0, last = 0, told = 1, seen = -1, since = 0, kept = 0, sketched = '', full: boolean | undefined;
+
+    const compose = () => {
+      Object.assign(own, base, { rx: base.rx + turn.rx, ry: base.ry + turn.ry, load: cluster?.self.load ?? kept });
+      sync();
+    };
+    let release: (() => void) | undefined;
+    if (reduced) still(root, own, 'top bottom', 'bottom top');
+    else {
+      // One unit is one screen of scrolling: the section arrives, holds still, and leaves with the server.
+      const tl = gsap.timeline({
+        defaults: { ease: 'none' },
+        onUpdate: compose,
+        scrollTrigger: { trigger: root, start: 'top bottom', end: 'bottom top', scrub: 0.6 },
+      })
+        // It rises behind the words, never across them.
+        .fromTo(base, { ...base }, { ...settled, duration: 0.8, ease: 'power2.out', immediateRender: false }, 0.5)
+        .fromTo(drawn, { track: 0 }, { track: 1, duration: 0.4 }, 1.15)
+        .fromTo(drawn, { berth: 0 }, { berth: 1, duration: 0.2 }, 1.5)
+        .to(base, { y: settled.y - 1, duration: 1 }, 2.6);
+      release = drive('cluster', tl.scrollTrigger!, own);
+    }
+
+    const host = document.querySelector<HTMLElement>('.stage');
+    const port = () => {
+      const w = host?.clientWidth || innerWidth, h = host?.clientHeight || innerHeight;
+      const { x, y } = project(stage, 0, 0, 0.285, w, h);
+      return { x, y, size: stage.scale * span(w, h) };
+    };
+
+    /** The empty place and the unlit track to it, where the next window will open. */
+    function sketch(self: Machine) {
+      const { view, port } = self, inputs = [view.x, view.y, view.w, view.h, port.x, port.y, drawn.track, drawn.berth].join();
+      if (inputs === sketched) return;
+      sketched = inputs;
+      const to = room(self, []), z = self.view.w / innerWidth;
+      const x = (to.x - self.view.x) / z, y = (to.y - self.view.y) / z, w = to.w / z, h = to.h / z;
+      const a = { x: (self.port.x - self.view.x) / z, y: (self.port.y - self.view.y) / z }, b = { x: x + w / 2, y: y + h / 2 }, clear = (0.52 * self.size) / z;
+      const r = copy.getBoundingClientRect(), avoid = [{ x, y, w, h }, { x: r.x - 12, y: r.y - 12, w: r.width + 24, h: r.height + 24 }];
+      const covered = hit(avoid[0], avoid[1]) > 0; // on a screen too small for it, it would only run through the words
+      berth.style.cssText = `width:${w}px;height:${h}px;transform:translate(${x}px,${y}px);opacity:${drawn.berth};visibility:${covered ? 'hidden' : 'inherit'};${drawn.berth < 0.9 ? 'pointer-events:none' : ''}`;
+      const draw = (from: typeof a, back: boolean) => {
+        let d = '', pen = 'M';
+        for (let i = 0; i <= 80 * drawn.track; i++) {
+          const p = lane(from, back ? a : b, LANE, back ? 1 - i / 80 : i / 80);
+          if (avoid.some((b) => within(p, b)) || Math.hypot(p.x - a.x, p.y - a.y) < clear) pen = 'M';
+          else { d += `${pen}${p.x.toFixed(1)} ${p.y.toFixed(1)}`; pen = 'L'; }
+        }
+        return d;
+      };
+      path.setAttribute('d', covered ? '' : draw(a, false) + draw(b, true));
+    }
+
+    function frame(t: number) {
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(t - last, 100), at = now(), { self } = cluster!;
+      last = t;
+      cluster!.tick(at);
+
+      // The front panel turns to the nearest machine.
+      const others = cluster!.machines.filter((m) => m !== self);
+      let rx = 0, ry = 0, best = Infinity;
+      for (const { port: p } of others) {
+        const dx = p.x - self.port.x, dy = p.y - self.port.y, far = Math.hypot(dx, dy);
+        if (far >= best) continue;
+        best = far;
+        ry = (0.75 * dx) / Math.max(far, 200) - settled.ry;
+        rx = (0.16 * dy) / Math.max(far, 200);
+      }
+      const k = reduced ? 1 : 1 - Math.exp(-dt / 280);
+      turn.rx += (rx - turn.rx) * k;
+      turn.ry += (ry - turn.ry) * k;
+      compose();
+      if (reduced) Object.assign(stage, { rx: own.rx, ry: own.ry, load: own.load });
+      wire!.draw(at);
+      const { top, bottom, height } = root.getBoundingClientRect(), upTo1 = gsap.utils.clamp(0, 1);
+      progress = -top / height;
+      // Gone before the words, moving up, reach the empty place.
+      const out = upTo1((bottom / innerHeight - 0.88) * 9);
+      canvas.style.opacity = `${out}`;
+      const shown = reduced ? out * upTo1(1 - (top / innerHeight) * 5) : out;
+      plan.style.setProperty('--out', `${shown}`);
+      plan.style.pointerEvents = shown < 0.9 ? 'none' : '';
+      // The empty place shows again once the last work is home.
+      const taken = others.length > 0 || cluster!.waiting || cluster!.flights.length > 0;
+      if (taken) plan.dataset.taken = '';
+      else sketch(self);
+
+      // Words follow once the number of machines has settled: a window that reloads is back before anyone reads that it left.
+      const n = cluster!.waiting ? 0 : cluster!.machines.length;
+      if (n !== seen) { seen = n; since = t; }
+      if (t - since < 700) return;
+      if (!taken) delete plan.dataset.taken;
+      say(!n && cluster!.waiting ? 'full' : n > 1 ? 'linked' : 'alone');
+      if (full !== (full = n === 4 || cluster!.waiting)) {
+        button.setAttribute('aria-disabled', `${full}`);
+        button.textContent = full ? 'Four is the limit' : 'Add a machine';
+      }
+      if (n && n !== told) {
+        said.textContent = `A machine ${n > told ? 'joined' : 'left, and its work came back'}. ${names[n]} running.`;
+        if (n > told) blocked.hidden = true;
+        told = n;
+      }
+    }
+
+    const add = (e: MouseEvent) => {
+      if (e.detail) button.blur(); // after a mouse click the space bar belongs to typing
+      if (!cluster) return root.scrollIntoView(); // half scrolled away, with the button still in sight
+      if (button.getAttribute('aria-disabled') === 'true') return;
+      const { self, machines } = cluster, { x, y, w, h } = room(self, machines.filter((m) => m !== self));
+      const next = open('/machine', '', `popup,width=${w},height=${h - TOOLBAR},left=${x},top=${y}`);
+      if (next) opened.push(next);
+      blocked.hidden = !!next;
+    };
+    button.addEventListener('click', add);
+    berth.addEventListener('click', add);
+    root.addEventListener('click', raise);
+    // Tabbing in from outside goes straight to the finished scene.
+    const unfocus = onTabIn(root, (e) => { if (!reduced && !root.contains(e.relatedTarget as Node | null)) root.scrollIntoView(); });
+
+    const stop = () => {
+      cancelAnimationFrame(raf);
+      wire?.destroy();
+      if (cluster) kept = cluster.self.load; // the lamps stay as they were while the server scrolls away
+      cluster?.leave();
+      wire = cluster = undefined;
+      sketched = '';
+      seen = -1;
+      plan.dataset.taken = '';
+    };
+    // In from the moment it starts to show; out as soon as the next section comes up, which would cut the tracks off.
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.at(-1)!.isIntersecting) { progress = undefined; return stop(); } // a busy page gets several at once, oldest first
+      if (cluster || !(cluster = join(port))) return;
+      cluster.self.load = kept;
+      wire = mountWire(canvas, cluster);
+      raf = requestAnimationFrame(frame);
+    }, { rootMargin: '-75% 0px -15%' });
+    io.observe(root);
+
+    return () => {
+      io.disconnect();
+      stop();
+      release?.();
+      button.removeEventListener('click', add);
+      berth.removeEventListener('click', add);
+      root.removeEventListener('click', raise);
+      unfocus();
+    };
+  });
+</script>

@@ -69,7 +69,7 @@ import { person } from '../../lib/content';
 </style>
 
 <script>
-  import { gsap, motion } from '../../lib/motion';
+  import { gsap, motion, onTabIn } from '../../lib/motion';
   import { drive, pose, still, sync } from '../../lib/stage-state';
 
   motion('#contact', ({ root, mobile, reduced }) => {
@@ -90,12 +90,9 @@ import { person } from '../../lib/content';
       .fromTo('h2', { fontStretch: '62%' }, { fontStretch: '125%', duration: 0.42 }, 0.54)
       .fromTo('.foot', { y: below(40) }, { y: 0, duration: 0.36 }, 0.58);
 
-    const onFocus = (e: FocusEvent) => {
-      if ((e.target as Element).matches(':focus-visible')) root.scrollIntoView();
-    };
-    root.addEventListener('focusin', onFocus);
+    const unfocus = onTabIn(root, () => root.scrollIntoView());
     const release = drive('contact', tl.scrollTrigger!, own);
-    return () => { release(); root.removeEventListener('focusin', onFocus); };
+    return () => { release(); unfocus(); };
   });
 
   const email = document.querySelector<HTMLAnchorElement>('#contact .email a')!;

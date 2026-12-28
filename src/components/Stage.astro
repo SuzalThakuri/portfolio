@@ -22,8 +22,8 @@
     requestAnimationFrame(() => setTimeout(async () => {
       try {
         const { mountStage } = await import('../lib/stage');
-        // Building the server blocks the page for a moment, so let the name finish opening first.
-        await Promise.allSettled(document.getAnimations().map((a) => a.finished));
+        // Building the server blocks the page for a moment, so let the name finish opening first. Loops never finish.
+        await Promise.allSettled(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished));
         setActive = await mountStage(host);
         setActive(onScreen.size > 0);
       } catch (e) {

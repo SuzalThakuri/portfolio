@@ -33,3 +33,22 @@ Concept: **one question travels through an on-prem AI server.** Hero shows the c
 - Own canvases: cap devicePixelRatio at 2, draw only when on screen and when something changed.
 - Heading order: h1 in Hero only, h2 per section, h3 inside. `Assistant`, `Railway`, `Agent` use h2 for the project name.
 - Decorative canvas or svg is `aria-hidden`; anything interactive works by keyboard and touch, with targets of at least 44px.
+
+## Two windows (branch `two-windows`)
+The idea: open the site in a second window and it becomes a second machine in the cluster. Tokens fly across the real gap between the windows, aimed at the other window's true position on the screen. Drag the windows and everything follows. Close one and its work comes home. Letters typed in one window come out in the other. A visitor should wonder how it is possible.
+
+How it works (all local, no backend, nothing leaves the browser):
+- **One shared space.** Everything between machines lives in screen pixels. Each window draws only the part of that space it can see, so an object leaving one window's edge enters the other exactly where the eye expects it. A flight is a pure function of the shared clock and the two live positions: every window computes the same picture.
+- **Exact window origin.** `screenX/Y` plus a guess for the browser's toolbar is off by several pixels; the first pointer event gives the truth (`e.screenX - e.clientX`). Start with the guess, correct with the pointer, re-correct when the window's size or zoom changes. Windows moving fire no event: compare `screenX/Y` each frame.
+- **BroadcastChannel** carries positions (only when changed; the others use them as they come, so tracks meet even while a window is dragged) and flights (once each). Validate every message.
+- **Web Locks** detect death: each machine holds a lock named after itself, the others wait for it, and get it the moment that window closes or crashes. No heartbeat timers, which browsers throttle in background tabs.
+- Work is simulated and the page says so in plain words; the windows talking to each other is real.
+- With storage blocked, locks exist but every request is refused: `able()` in `lib/cluster.ts` is the one test for whether a browser can do this. If not, or if the main pointer is touch, the section shows an illustration.
+- The site keeps the handles of the windows it opens (no `noopener`): a click in the section brings back those it would have buried, and a blocked popup shows at once. They share one process, still at 60 frames a second with four.
+- Trains are drawn behind the 3D server with their rails; letters and rescues fly in front of it. Text over the track sits on the page colour (`.words`). Reduced motion: no flights, only track, lamps and letters.
+- Sections are sized in `svh`, so while the section is live it keeps its scroll progress through a resize (`hold()` in Cluster.astro). `onTabIn()` in `lib/motion.ts` tells tabbing in from focus coming back with the window.
+- "Docked" means edge to edge, within 24px; overlapping windows keep the curved track.
+- Only a machine on screen counts: join when the section is in view (on /machine once its server shows), leave when it is not or the tab is hidden. At most 4 machines.
+
+Files: `lib/cluster.ts` membership, geometry, work, flights. `lib/wire.ts` draws flights and the track in this window. `sections/Cluster.astro` the section on the page and the "Add a machine" button. `pages/machine.astro` the bare second window. `components/Typing.astro` typed letters. `components/Tab.astro` tab icon and title. The hero links to the section where there is a mouse and a window at least 1100px wide.
+`scripts/windows.mjs` opens real separate windows in one headless Chrome and photographs them composed as one desktop: use it for everything here. Never run headed browsers: they pop up on the owner's screen.

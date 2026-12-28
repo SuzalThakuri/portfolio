@@ -1,0 +1,173 @@
+---
+// The second window: one more machine. Not a page to find in a search, so it has its own bare head instead of Base.
+import '../styles/global.css';
+import Stage from '../components/Stage.astro';
+import Typing from '../components/Typing.astro';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Second machine</title>
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#e4e8e4" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <Stage />
+    <canvas class="wire" aria-hidden="true"></canvas>
+    <Typing />
+    <main id="machine" data-stage>
+      <h1>Second machine</h1>
+      <div class="line" role="status">
+        <p data-line="alone">Waiting for the other window. <a href="/#cluster" target="_blank" rel="noopener">Open the site</a></p>
+        <p data-line="tab" hidden>This opened as a tab. <span class="full">Leave full screen, then drag</span><span class="part">Drag</span> it out into a window of its own, beside <a href="/#cluster" target="_blank" rel="noopener">the site</a>.</p>
+        <p data-line="left" hidden>The other window has moved on. Scroll it back to its server, or close this window.</p>
+        <p data-line="full" hidden>Four machines are already running. This one joins when a window closes.</p>
+        <p data-line="unable" hidden>This browser can’t connect two windows. <a href="/">Go to the site</a></p>
+        <p data-line="drag" hidden>Drag this window around.</p>
+        <p data-line="type" hidden>Type something and watch the other window.</p>
+        <p data-line="close" hidden>Close this window. Its work moves over.</p>
+      </div>
+      <noscript><style is:inline>.line { display: none; }</style><p>This page needs JavaScript. <a href="/">Go to the site</a></p></noscript>
+      <p class="note">Simulated questions, real connection.</p>
+    </main>
+  </body>
+</html>
+
+<style>
+  body { overflow: hidden; }
+  .wire { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  main {
+    height: 100svh; padding: clamp(0.75rem, 3.5svh, 2rem) clamp(1rem, 4vw, 2.5rem) 0;
+    display: flex; flex-wrap: wrap; align-content: flex-start; align-items: baseline; justify-content: space-between; column-gap: 2rem;
+  }
+  h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  p { font-size: clamp(0.8125rem, 0.7rem + 0.5vw, 1.1875rem); line-height: 1.4; }
+  .line p, .note { background: var(--page); box-shadow: 0 0 0 0.3em var(--page); } /* track runs under the words, never through them */
+  .line { position: relative; font-weight: 600; }
+  .line p { animation: open 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  .note { color: var(--text-soft); }
+  @media (max-width: 699px) { .line { flex-basis: 100%; } } /* one place for the note, whatever the line above says */
+  .full { display: none; }
+  @media (display-mode: fullscreen) { .full { display: inline; } .part { display: none; } }
+  a { display: inline-block; padding-block: 0.8em; margin-block: -0.8em; }
+  @keyframes open { from { opacity: 0; font-stretch: 62%; } }
+  @media (scripting: enabled) { main:not([data-said]) .line { visibility: hidden; } }
+  @media (prefers-reduced-motion: reduce) { .line p { animation: none; } }
+</style>
+
+<script>
+  import { able, join, now, type Cluster, type Machine } from '../lib/cluster';
+  import { gsap } from '../lib/motion';
+  import { project, span, stage } from '../lib/stage-state';
+  import { mountWire } from '../lib/wire';
+
+  const root = document.querySelector<HTMLElement>('#machine')!;
+  const host = document.querySelector<HTMLElement>('.stage')!;
+  const lines = [...root.querySelectorAll<HTMLElement>('[data-line]')];
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const popup = !menubar.visible, can = able();
+
+  // It arrives in pieces, locks shut, and every lamp comes on once before the real work shows.
+  const arrival = { off: 1, open: 0.3, lamps: 0 };
+  function arrive() {
+    gsap.timeline()
+      .to(arrival, { off: 0, duration: 1.5, ease: 'power3.out' }, 0)
+      .to(arrival, { open: 0, duration: 1, ease: 'power2.inOut' }, 0.25)
+      .to(arrival, { lamps: 1, duration: 0.6, ease: 'none' }, 0.75)
+      .to(arrival, { lamps: 0, duration: 0.9, ease: 'power2.inOut' }, 1.4)
+      .progress(calm.matches ? 1 : 0);
+  }
+
+  const turn = { rx: 0.4, ry: -0.5 };
+  /** The front panel turns to the nearest machine, wherever that is on the screen. */
+  function face(self: Machine | undefined, others: Machine[], dt: number) {
+    let rx = 0.4, ry = -0.5, best = Infinity;
+    for (const { view: b } of others) {
+      const a = self!.view, dx = b.x + b.w / 2 - a.x - a.w / 2, dy = b.y + b.h / 2 - a.y - a.h / 2, far = Math.hypot(dx, dy);
+      if (far >= best) continue;
+      best = far;
+      ry = (0.85 * dx) / Math.max(far, 200);
+      rx = 0.39 + (0.15 * dy) / Math.max(far, 200);
+    }
+    const k = calm.matches ? 1 : 1 - Math.exp(-dt / 280);
+    turn.rx += (rx - turn.rx) * k;
+    turn.ry += (ry - turn.ry) * k;
+  }
+
+  function place(load: number) {
+    const w = innerWidth, h = innerHeight, room = h - 64; // the text has the rest, and typed letters stand at the bottom
+    const { off, open, lamps } = arrival;
+    Object.assign(stage, {
+      x: 0, y: 22 / h + 0.12 * off,
+      rx: turn.rx + 0.1 * off, ry: turn.ry - 0.9 * off, rz: 0,
+      scale: (Math.min(w * 0.64, room) * (1 - 0.15 * off)) / span(w, h),
+      explode: open, focus: -1, flow: 0.6, load: Math.max(load, lamps),
+    });
+  }
+  place(0);
+
+  const port = () => {
+    const { x, y } = project(stage, 0, 0, 0.285);
+    return { x, y, size: stage.scale * span(innerWidth, innerHeight) };
+  };
+  let cluster: Cluster | undefined, wire: ReturnType<typeof mountWire> | undefined;
+
+  /** Did it open on top of the page it came from, instead of in a window of its own? */
+  function tabbed() {
+    try { return menubar.visible || (opener.screenX === screenX && opener.outerWidth === outerWidth); } catch { return false; }
+  }
+
+  let said = '', step = 0, met = 0, from: { x: number; y: number } | undefined, quiet = 0, last = 0, arrived = false, linked = false;
+  const began = performance.now();
+  function say(line: string) {
+    if (line === said) return;
+    said = root.dataset.said = line;
+    for (const p of lines) p.hidden = p.dataset.line !== line;
+  }
+
+  requestAnimationFrame(function frame(t) {
+    requestAnimationFrame(frame);
+    if (!arrived && host.dataset.ready !== undefined) { arrived = true; arrive(); }
+    // Track is laid only from a server that can be seen, or after a while without one if there is no 3D.
+    if (!cluster && can && (+getComputedStyle(host).opacity > 0.9 || t - began > 2500)) {
+      cluster = join(port)!;
+      wire = mountWire(document.querySelector<HTMLCanvasElement>('.wire')!, cluster);
+      quiet = t + 700;
+    }
+    const others = cluster?.machines.filter((m) => m !== cluster!.self) ?? [];
+    face(cluster?.self, others, Math.min(t - last, 100));
+    last = t;
+    place(cluster?.self.load ?? 0);
+    const at = now();
+    cluster?.tick(at);
+    wire?.draw(at);
+
+    // The site forgets the windows it opened when it reloads: hand it this one again.
+    if (linked !== (linked = others.length > 0) && linked) opener?.postMessage('machine', location.origin);
+    if (linked) {
+      quiet = t + 700; // a window that reloads is back before anyone reads that it left
+      const { x, y } = cluster!.self.view;
+      met ||= t;
+      if (t - met > 1500) from ??= { x, y }; // some systems nudge a new window into place first
+      if (!step && ((from && Math.hypot(x - from.x, y - from.y) > 120) || t - met > 8000)) step = 1; // not everyone can drag
+      say(['drag', 'type', 'close'][step]);
+    } else if (!can) say('unable');
+    else if (!cluster) return;
+    else if (cluster.waiting) say('full');
+    else if (t > quiet) say(!met && tabbed() ? 'tab' : (opener ? !opener.closed : met) ? 'left' : 'alone');
+  });
+
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && popup) close();
+    else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && cluster && cluster.machines.length > 1 && step < 2) setTimeout(() => (step = 2), 4500);
+  });
+  // From a normal tab the site needs a window of its own: a tab beside this one would hide it.
+  root.addEventListener('click', (e) => {
+    if (popup || !(e.target as Element).matches('a[target]')) return;
+    e.preventDefault();
+    open('/#cluster', '', `popup,noopener,width=${Math.min(1100, screen.availWidth * 0.6)},height=${screen.availHeight * 0.85}`);
+  });
+</script>

@@ -90,11 +90,11 @@ export async function mountStage(host: HTMLElement) {
   const now: Pose = { ...stage };
   const target: Pose = { ...stage };
   const pointer = { x: 0, y: 0 };
-  let snap = true, moved = true, shimmer = false, last = 0, drawn = 0;
+  let snap = true, moved = true, shade = true, shimmer = false, last = 0, drawn = 0;
 
   function draw() {
-    if (moved) renderer.shadowMap.needsUpdate = true;
-    moved = false;
+    if (shade) renderer.shadowMap.needsUpdate = true;
+    moved = shade = false;
     drawn = last;
     rig.scale.setScalar((now.scale * span(host.clientWidth, host.clientHeight)) / host.clientHeight);
     rig.position.set(now.x * camera.aspect, -now.y, 0);
@@ -122,6 +122,7 @@ export async function mountStage(host: HTMLElement) {
       if (!d) continue;
       now[k] = Math.abs(d) < 1e-4 ? target[k] : now[k] + d * ease;
       moved = true;
+      if (k !== 'load' || now.explode) shade = true; // lamps cast no shadow; the fans show only when it is open
     }
     if (moved || (shimmer && t - drawn > 50)) draw(); // the shimmer alone is fine at 20 frames a second
   }
@@ -138,7 +139,7 @@ export async function mountStage(host: HTMLElement) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    moved = true;
+    shade = true;
     draw();
   };
 
@@ -146,7 +147,7 @@ export async function mountStage(host: HTMLElement) {
   canvas.addEventListener('webglcontextlost', () => host.removeAttribute('data-ready'));
   canvas.addEventListener('webglcontextrestored', () => {
     scene.environment = studio(renderer);
-    moved = true;
+    moved = shade = true;
     host.dataset.ready = '';
   });
 
